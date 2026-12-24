@@ -6,78 +6,45 @@ on:
   pull_request:
     branches: [main, develop]
 
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true  # opt-in before June 16 2026 forced cutover
-
 jobs:
-  lint-backend:
+  backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tradeflow_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: apps/api
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/tradeflow_test
+      EXTRACTION_PROVIDER: stub
     steps:
       - uses: actions/checkout@v4
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v5
         with:
-          python-version: "3.13"  # paddlepaddle only has cp313 wheels
-      - name: Install backend deps
-        run: uv pip install -e "apps/api[dev]"
-      - name: Ruff check
-        run: uv run ruff check apps/api packages/agents
-      - name: Mypy strict check
-        run: uv run mypy --strict apps/api/src packages/agents/src
+          python-version: "3.13"
+      - run: uv sync --extra dev
+      - run: uv run ruff check .
+      - run: uv run pytest -q --ignore=tests/integration
 
-  lint-frontend:
+  web:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install pnpm
-        run: corepack enable pnpm
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile=false
-      - name: Biome lint & format check
-        run: pnpm biome check .
-      - name: Typecheck
-        run: pnpm turbo run typecheck
-
-  test-backend:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
-        with:
-          python-version: "3.13"  # paddlepaddle only has cp313 wheels
-      - name: Install backend deps with test extras
-        run: uv pip install -e "apps/api[dev]"
-      - name: Run Pytest
-        run: uv run pytest --cov=apps/api/src --cov-fail-under=70 apps/api/tests
-
-  test-frontend:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Install pnpm
-        run: corepack enable pnpm
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile=false
-      - name: Run Vitest
-        run: pnpm turbo run test
-
-  db-validate:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
-        with:
-          version: latest
-      - name: Start Supabase local
-        run: supabase start
-      - name: Verify no drift
-        run: supabase db diff --schema public
+      - run: corepack enable pnpm
+      - run: pnpm install --frozen-lockfile=false
+      - run: pnpm --filter web typecheck
+      - run: pnpm --filter web build

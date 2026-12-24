@@ -33,3 +33,10 @@ env/
 
 # Project specific
 apps/api/eval_data/
+
+# Local scratch and artifacts
+.local-db/
+.superpowers/
+*.log
+llamacpp.zip
+hf-space/

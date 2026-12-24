@@ -2,10 +2,23 @@
 TradeFlow AI — Pytest Fixtures and Shared Test Utilities
 """
 
+import os
 from unittest.mock import AsyncMock
 
 import pytest
 from fastapi.testclient import TestClient
+
+# src.config builds Settings on import, so the 7 required values must exist first.
+for _name, _value in {
+    "SECRET_KEY": "test-only-secret-key-not-real-0000",
+    "DATABASE_URL": "postgresql+asyncpg://test:test@localhost:5432/tradeflow_test",
+    "SUPABASE_URL": "http://localhost:54321",
+    "SUPABASE_ANON_KEY": "test-anon-key",
+    "SUPABASE_SERVICE_KEY": "test-service-key",
+    "SUPABASE_JWT_SECRET": "test-jwt-secret",
+    "GEMINI_API_KEY": "test-gemini-key",
+}.items():
+    os.environ.setdefault(_name, _value)
 
 # Avoid importing the full `supabase` package at import time to keep
 # local test runs lightweight (pyiceberg build can fail on Windows).
@@ -14,8 +27,8 @@ try:
 except Exception:  # pragma: no cover - best-effort import
     _AsyncClient = None
 
-from src.dependencies import CurrentUser
-from src.main import app
+from src.dependencies import CurrentUser  # noqa: E402
+from src.main import app  # noqa: E402
 
 
 @pytest.fixture

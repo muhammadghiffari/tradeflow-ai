@@ -15,3 +15,4 @@ One line each. Newest at the bottom. "Owner" means the owner's written instructi
 - D11 The `stub` provider returns recorded answers for known fictional files, found by SHA-256. For any other file it returns empty fields with a reason. It never guesses.
 - D12 The database holds the approval. The LangGraph checkpoint only holds the place in the flow, so a resumed graph reads the approved review again from the database before it submits.
 - D13 The application number (AJU) is made once per approved review and sent with every attempt. The simulator returns the existing record for a known number, so a crash between sending and saving cannot create a second submission.
+- D14 CI runs `pytest --ignore=tests/integration`: those old tests need Keycloak, MinIO and other live services that v6 removes. It stays red on the old failing tests and old ruff errors rather than hiding them.
