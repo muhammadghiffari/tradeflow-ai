@@ -1,9 +1,6 @@
 import json
 import time
 
-import pytest
-
-from src.ai.nodes.validate import validation_node
 from src.services.validation_rules_svc import ValidationRulesService
 
 
@@ -83,28 +80,3 @@ def test_missing_fields_do_not_false_pass(tmp_path, monkeypatch):
 
     assert results[0]["severity"] == "CRITICAL_FAIL"
     assert needs_review is True
-
-
-@pytest.mark.asyncio
-async def test_validation_node_uses_hot_reloadable_rules(tmp_path, monkeypatch):
-    rules_path = tmp_path / "validation_rules.json"
-    _write_rules(rules_path, threshold=10)
-    monkeypatch.setattr("src.services.validation_rules_svc.settings.VALIDATION_RULES_PATH", str(rules_path))
-
-    result = await validation_node(
-        {
-            "batch_id": "batch-1",
-            "combined_data": {"total_packages": 3},
-            "documents": [
-                {
-                    "doc_type": "bill_of_lading",
-                    "extracted_data": {"total_packages": 3},
-                }
-            ],
-            "needs_human_review": False,
-        }
-    )
-
-    assert result["validation_results"][0]["rule_id"] == "T001"
-    assert result["validation_results"][0]["severity"] == "PASS"
-    assert result["needs_human_review"] is False

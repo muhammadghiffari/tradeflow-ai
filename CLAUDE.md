@@ -38,6 +38,7 @@ cd apps/api && uv sync --extra dev
 uv run pytest -q
 uv run ruff check .
 docker compose up -d db && uv run python -m src.migrate
+uv run python ../../scripts/local_db.py start   # the same without Docker: prints DATABASE_URL; also stop, url
 uv run uvicorn src.main:app --reload
 uv run python -m src.worker
 cd apps/web && pnpm dev

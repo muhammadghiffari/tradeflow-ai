@@ -39,3 +39,24 @@ Result: before the `conftest.py` change, collection stopped with `7 validation e
 - Proof (in `apps/api`, slim env of Task 1): `python -m pytest -q --ignore=tests/integration` gives `5 failed, 63 passed`. The 5 are the Task 1 failures other than F4, which is fixed. `ruff check src/modules tests/extraction`: `All checks passed!`
 - Still parsing numbers on their own, in code that Task 5 removes: `validation_rules_svc._as_float`, `ocr_conflict_svc._normalize_value`, `risk.py`, `_field_format_valid` and the two backfill scripts.
 - Limit: in packing-list table rows a space separates columns, so space-grouped thousands are not read there. Numbers that the language model itself returns are not re-parsed by this task.
+
+## Task 3, PostgreSQL only: done; Docker not started
+
+- One database (`packages/db/migrations/20261224_006_v6_core.sql`), `src/db.py`, `src/migrate.py`, the job table (`src/modules/jobs.py`), `src/worker.py`, the audit writer (`src/modules/audit/service.py`), and `scripts/local_db.py` for a PostgreSQL 17 without Docker.
+- Proof (in `apps/api`): `uv run pytest -q` gives `82 passed in 25.20s`, with no skips and no warnings, on a real PostgreSQL 17.12. `uv run ruff check .`: `All checks passed!` The failing tests of Task 1 went away with the modules they tested.
+- `docker-compose.yml` has `db`, `api`, `worker`, `simulator`, `web`. `docker compose config -q` accepts it. **Not run**: no image was built and no container was started.
+- `parse_number` now also reads `(500)`, `−500` and `–500` as negative, so the value is `null`.
+
+Kept for later tasks (not imported by the app yet):
+
+| Kept | For |
+|---|---|
+| `services/ceisa_client.py`, `services/ceisa_auth.py` | Task 8. `ceisa_auth.py` still keeps its token in Redis, which is no longer installed |
+| `services/ocr_conflict_svc.py`, `services/validation_rules_svc.py`, with their tests | Tasks 5 and 6. They log with the standard library now |
+| `CEISAFields`, moved to `modules/extraction/schema.py` | Task 5 |
+| `modules/extraction/numbers.py` | Task 5 |
+| `packages/agents/src/validators`, `utils/pib_builder.py`, `state.py` | Tasks 5 and 8 |
+
+Dropped (history has them): in `apps/api/src` the folders `ai`, `auth`, `routers`, `scripts`, `tasks`, `utils`, the file `dependencies.py`, and the services azure_quota, blockchain, ceisa_svc, hs, ingest, insw_check, notification, ocr_engine, predictor; `packages/agents` graph and nodes; the four OCR service folders in `apps/`; v5 migrations and seeds; `infra/`; all old files in `scripts/`; `docker-compose.integration.yml`; `LOCAL_SERVICES.md`.
+
+Until later tasks: the API has only `/health`, the web app has no working sign-in (Task 7), and the rule "an ambiguous number sends the batch to review" (D15) has no caller, because the old pipeline that applied it is gone (Task 5). README and the v5.2 guides still describe the old setup.

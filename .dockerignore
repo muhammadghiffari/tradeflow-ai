@@ -8,3 +8,10 @@ dist
 .DS_Store
 .git
 .gitignore
+**/.venv
+**/__pycache__
+.env
+.local-db
+.superpowers
+finetune
+eval

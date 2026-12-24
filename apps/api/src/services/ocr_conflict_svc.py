@@ -8,15 +8,14 @@ field map with per-field confidence and explicit conflict flags.
 
 from __future__ import annotations
 
+import logging
 import re
 from collections import defaultdict
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-import structlog
-
-log = structlog.get_logger()
+log = logging.getLogger(__name__)
 
 
 DEFAULT_ENGINE_WEIGHTS = {
@@ -138,7 +137,7 @@ def reconcile_ocr_candidates(
 
     needs_review = any(item["confidence"] < min_auto_confidence for item in conflicts)
     if conflicts:
-        log.info("OCR conflicts detected", conflict_count=len(conflicts))
+        log.info("OCR conflicts detected: %d", len(conflicts))
 
     return {
         "fields": fields,

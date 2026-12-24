@@ -9,17 +9,16 @@ from __future__ import annotations
 
 import ast
 import json
+import logging
 import operator
 import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import structlog
+from ..config import REPO, settings
 
-from ..config import settings
-
-log = structlog.get_logger()
+log = logging.getLogger(__name__)
 
 
 class MissingValue:
@@ -187,12 +186,7 @@ class ValidationRulesService:
                 mtime_ns=stat.st_mtime_ns,
                 payload=json.loads(path.read_text(encoding="utf-8")),
             )
-            log.info(
-                "Validation rules reloaded",
-                path=str(path),
-                version=self._cache.payload.get("version"),
-                rule_count=len(self._cache.payload.get("rules", [])),
-            )
+            log.info("Validation rules reloaded: %s, version %s", path, self._cache.payload.get("version"))
         return self._cache.payload
 
     def evaluate(self, state: dict[str, Any]) -> tuple[list[dict[str, Any]], bool]:
@@ -286,7 +280,7 @@ class ValidationRulesService:
                 return None
         except Exception as exc:
             passed = False
-            log.warning("Legacy validation rule failed to evaluate", rule_id=rule_id, error=str(exc))
+            log.warning("Legacy validation rule %s failed to evaluate: %s", rule_id, exc)
 
         severity = "PASS" if passed else self._legacy_failure_severity(rule_id, rule.get("severity"))
         return {
@@ -464,22 +458,7 @@ class ValidationRulesService:
         return re.findall(r"[A-Z]{4}\d{7}", str(value).upper())
 
     def _resolve_rules_path(self) -> Path:
-        configured = Path(settings.VALIDATION_RULES_PATH)
-        candidates = [
-            configured,
-            Path.cwd() / configured,
-            Path("/app/validation_rules.json"),
-        ]
-        
-        try:
-            candidates.append(Path(__file__).resolve().parents[4] / configured)
-        except IndexError:
-            pass
-
-        for candidate in candidates:
-            if candidate.exists():
-                return candidate.resolve()
-        raise FileNotFoundError(f"Validation rules file not found: {settings.VALIDATION_RULES_PATH}")
+        return REPO / settings.VALIDATION_RULES_PATH
 
 
 validation_rules_service = ValidationRulesService()

@@ -1,0 +1,109 @@
+"""Background worker: uv run python -m src.worker (add --once to stop when no job is due)."""
+
+import logging
+import os
+import signal
+import socket
+import sys
+import threading
+import uuid
+from collections.abc import Callable
+
+from sqlalchemy.orm import Session
+
+from .db import session_scope
+from .modules.jobs import Job, LeaseLost, bury_abandoned, claim, fail, finish
+
+log = logging.getLogger(__name__)
+
+POLL_SECONDS = 1.0
+
+# kind -> handler(session, job). The handler's changes and "done" are saved in one transaction; an exception undoes
+# them and the job is tried again later. So a handler may run more than once, and what must survive a failed attempt
+# goes in its own session_scope().
+HANDLERS: dict[str, Callable[[Session, Job], None]] = {}
+# kind -> hook(session, job), called when a job is given up: put the batch in a state that a person can see.
+ON_DEAD: dict[str, Callable[[Session, Job], None]] = {}
+
+
+def drain() -> int:
+    """Run jobs until none is due and return how many were run."""
+    worker_id, count = _new_worker_id(), 0
+    while _work(worker_id):
+        count += 1
+    return count
+
+
+def run(stop: threading.Event) -> None:
+    worker_id = _new_worker_id()
+    log.info("worker %s started", worker_id)
+    while not stop.is_set():
+        if not _work(worker_id):
+            stop.wait(POLL_SECONDS)
+    log.info("worker %s stopped", worker_id)
+
+
+def main(args: list[str]) -> None:
+    if args == ["--once"]:
+        drain()
+        return
+    if args:
+        sys.exit(__doc__)
+    stop = threading.Event()
+
+    def ask_to_stop(*_: object) -> None:
+        stop.set()  # the running job is finished first
+        signal.signal(signal.SIGINT, signal.default_int_handler)  # a second Ctrl+C stops at once
+
+    signal.signal(signal.SIGINT, ask_to_stop)
+    signal.signal(signal.SIGTERM, ask_to_stop)
+    run(stop)
+
+
+def _new_worker_id() -> str:
+    return f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
+
+
+def _work(worker_id: str) -> bool:
+    """Run one job; False when none is due."""
+    with session_scope() as session:
+        for abandoned in bury_abandoned(session):
+            _give_up(session, abandoned)
+        job = claim(session, worker_id)
+        session.commit()
+        if job is None:
+            return False
+
+        job_id, kind = job.id, job.kind
+        try:
+            if kind not in HANDLERS:
+                raise LookupError(f"no handler for job kind {kind!r}")
+            HANDLERS[kind](session, job)
+            finish(session, job_id)
+            session.commit()
+        except Exception as error:
+            session.rollback()
+            log.exception("job %s (%s) failed", job_id, kind)
+            try:
+                job = fail(session, job_id, f"{type(error).__name__}: {error}")
+            except LeaseLost:
+                log.warning("job %s (%s) now belongs to another worker", job_id, kind)
+                return True
+            if job.status == "dead":
+                _give_up(session, job)
+        return True
+
+
+def _give_up(session: Session, job: Job) -> None:
+    log.error("job %s (%s) is dead: %s", job.id, job.kind, job.last_error)
+    if job.kind in ON_DEAD:
+        try:
+            with session.begin_nested():
+                ON_DEAD[job.kind](session, job)
+        except Exception:  # the job must still end, or it would come back forever
+            log.exception("the hook for dead job %s (%s) failed", job.id, job.kind)
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    main(sys.argv[1:])

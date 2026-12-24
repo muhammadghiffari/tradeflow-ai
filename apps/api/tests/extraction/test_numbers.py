@@ -2,11 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from src.ai.nodes.extract import _extract_digital_text_fields
-from src.ai.nodes.fallback_ocr import _rule_based_candidates
-from src.ai.nodes.validate import validation_node
-from src.modules.extraction.numbers import parse_number
-from src.services.ocr_engine_svc import extract_ceisa_fields_from_text
+from src.modules.extraction.numbers import parse_field, parse_number
 
 
 @pytest.mark.parametrize("text,value,ambiguous", [
@@ -32,47 +28,14 @@ def test_parse_number(text, value, ambiguous):
     assert result.ambiguous is ambiguous
 
 
-@pytest.mark.parametrize("text,field,value", [
-    ("CIF USD 9 750,00", "cif_value", 9750.0),
-    ("Gross Weight: 12.500,75 KGS", "gross_weight", 12500.75),
-    ("Total Packages: 1.234", "total_packages", 1234),
+@pytest.mark.parametrize("field,text,value,flagged", [
+    ("gross_weight", "12.500,75 KGS", 12500.75, False), ("gross_weight", "21.585", 21585.0, True),
+    ("total_packages", "1.234", 1234, True), ("cif_value", "13.600.00", None, True),
+    ("total_packages", "12.5", None, True),  # half a package
+    ("gross_weight", None, None, False),
 ])
-def test_ocr_text_values_are_not_truncated(text, field, value):
-    assert extract_ceisa_fields_from_text(text)[field] == value
+def test_parse_field_flags_what_a_person_must_check(field, text, value, flagged):
+    ambiguous: set[str] = set()
 
-
-def test_ocr_text_reports_ambiguous_and_drops_malformed():
-    flags: set[str] = set()
-
-    fields = extract_ceisa_fields_from_text("Total Packages: 1,234\nCIF USD 13.600.00", flags)
-
-    assert fields["total_packages"] == 1234
-    assert "cif_value" not in fields
-    assert flags == {"total_packages", "cif_value"}
-
-
-def test_rule_based_candidates_flag_the_document():
-    doc = {"raw_text": "Gross Weight: 21.585 KGS"}
-
-    assert _rule_based_candidates(doc)["fields"]["gross_weight"] == 21585.0
-    assert doc["ambiguous_fields"] == ["gross_weight"]
-
-
-def test_digital_text_parser_does_not_truncate_dotted_package_total():
-    doc = {"doc_type": "bill_of_lading", "raw_text": "TOTAL: 1.234 CTNS 9 750,00 KGS"}
-
-    fields = _extract_digital_text_fields(doc)
-
-    assert (fields["total_packages"], fields["gross_weight"]) == (1234, 9750.0)
-    assert doc["ambiguous_fields"] == ["total_packages"]
-
-
-@pytest.mark.asyncio
-async def test_ambiguous_number_sends_batch_to_review():
-    state = {"batch_id": "b", "documents": [{"ambiguous_fields": ["gross_weight"]}], "combined_data": {}}
-
-    result = await validation_node(state)
-
-    assert result["needs_human_review"] is True
-    flagged = [r for r in result["validation_results"] if r["rule_id"] == "AMBIGUOUS_NUMBER"]
-    assert flagged[0]["affected_fields"] == ["gross_weight"]
+    assert parse_field(field, text, ambiguous) == value
+    assert ambiguous == ({field} if flagged else set())
