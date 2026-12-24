@@ -20,7 +20,7 @@ log = logging.getLogger(__name__)
 MAX_PAGES = 30
 MAX_PIXELS = 40_000_000  # an A4 page at 600 dpi is 35 megapixels
 _MAGIC = {b"%PDF-": "application/pdf", b"\x89PNG\r\n\x1a\n": "image/png", b"\xff\xd8\xff": "image/jpeg"}
-_CHECK = threading.Lock()  # PyMuPDF is not thread-safe; it also keeps one big picture in memory at a time
+PDF_LOCK = threading.Lock()  # PyMuPDF is not thread-safe; it also keeps one big picture in memory at a time
 
 pymupdf.TOOLS.mupdf_display_errors(False)  # it would print to stderr; a broken file is refused with a message instead
 pymupdf.TOOLS.mupdf_display_warnings(False)
@@ -73,7 +73,7 @@ def _check(path: Path) -> str:
     if mime is None:
         raise BadFile("the file is not a PDF, PNG or JPG.")
     try:
-        with _CHECK:
+        with PDF_LOCK:
             _check_pdf(path) if mime == "application/pdf" else _check_image(path)
     except BadFile:
         raise

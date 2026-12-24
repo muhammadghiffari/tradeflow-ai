@@ -1,0 +1,258 @@
+"""Plain code that decides whether a model's answer may be used. The model itself is never trusted.
+
+A value that passes has one fixed form: amounts and weights "12500.75", packages "480 CTNS", dates "2026-06-12",
+containers "MRKU1234567". When that form cannot be made safely the value is null and the reason says why.
+"""
+
+import math
+import re
+from dataclasses import replace
+from datetime import date
+from typing import Any
+
+from .numbers import NUMBER, parse_number
+from .pages import Page, Word
+from .schema import DATES, KEYS, LISTS, NUMBERS, FieldValue
+
+MAX_LENGTH, MAX_ITEMS = 500, 200
+
+PACKAGE_UNITS = {"CTN", "CTNS", "CARTON", "CARTONS", "PKG", "PKGS", "PACKAGE", "PACKAGES", "PALLET", "PALLETS", "PLT", "PLTS"}
+KILOGRAMS = {"KG", "KGS", "KGM", "KILOGRAM", "KILOGRAMS"}
+OTHER_WEIGHTS = {"LB", "LBS", "POUND", "POUNDS", "MT", "MTS", "TON", "TONS", "TONNE", "TONNES"}
+CURRENCIES = {"USD", "EUR", "GBP", "JPY", "CNY", "SGD", "AUD", "CAD", "CHF", "HKD", "KRW", "MYR", "THB", "IDR", "INR",
+              "AED", "SAR", "SEK", "NOK", "DKK", "VND", "TWD", "NZD", "PHP"}
+MONEY_SIGNS = CURRENCIES | {"", "$", "US$", "RP", "€", "£", "¥"}
+MONTHS = {"jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6, "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11,
+          "dec": 12} | {"mei": 5, "agu": 8, "ags": 8, "okt": 10, "des": 12}  # the second part is Indonesian
+INCOTERMS = "EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DAT|DDP|CNF|C&F"  # 2010 and 2020 codes, and the old name of CFR
+
+# The words that must be printed beside or above these values. "Booking No." beside a B/L number means that the model
+# took the wrong number, which is the most common mistake of the v2 model (finetune/HASIL-V2.md).
+_LABELS = {
+    "bl_number": r"B/?L\b|BILL OF LADING|WAYBILL",
+    "invoice_number": r"INV",
+    "packing_list_number": r"PACKING|P/?L\b",
+    "importer_nib": r"NIB\b|BUSINESS ID",
+    "importer_npwp": r"NPWP|TAX ID",
+    "voyage_number": r"VOY",
+    "port_of_loading": r"(?:\w+ OF )?LOADING|POL\b",
+    "port_of_discharge": r"(?:\w+ OF )?DISCHARGE|POD\b",
+    "": r"BOOKING|P\.?\s?O\b|PURCHASE|ORDER|JOB|REF",
+}
+
+
+class _Bad(Exception):  # noqa: N818
+    """No safe value; the text is the reason."""
+
+
+def check_document(doc_type: str, raw_fields: dict[str, Any], pages: list[Page]) -> dict[str, FieldValue]:
+    """Clean the raw answer of one document. Every expected key comes back; unknown keys are dropped."""
+    return {key: _check(key, raw_fields.get(key), pages) for key in KEYS[doc_type]}
+
+
+def _check(key: str, raw: Any, pages: list[Page]) -> FieldValue:
+    text_pages = [page for page in pages if page.kind == "text"]
+    source = "text_layer" if len(text_pages) == len(pages) else "image"
+    try:
+        items = _texts(key, raw)
+        value, reason, note, printed = _clean(key, items, text_pages)
+    except _Bad as bad:
+        return FieldValue(None, reason=str(bad), source=source)
+
+    field = FieldValue(value, reason=reason, note=note, source=source)
+    for page in text_pages:
+        spans = [_find(key, page.words, text) for text in printed]
+        if all(spans):
+            if not reason and key in _LABELS:
+                kinds = {_label_kind(key, page.words, place) for place in spans[0]}
+                if "own" not in kinds:
+                    reason = "other_number" if "other" in kinds else "label_not_found"
+            return replace(field, page=page.number, source="text_layer", reason=reason)
+    return replace(field, reason=reason or ("not_in_text" if source == "text_layer" else "read_from_image"))
+
+
+def _texts(key: str, raw: Any) -> list[str]:
+    """The answer as a list of texts, or _Bad for a missing answer or a type that was not asked for."""
+    if raw is None or raw == []:
+        raise _Bad("missing")
+    items = raw if key in LISTS and isinstance(raw, list) else [raw]
+    if key in LISTS and isinstance(raw, str):
+        items = re.split(r"[,;\n]", raw[: MAX_LENGTH * MAX_ITEMS])
+    if len(items) > MAX_ITEMS:
+        raise _Bad("wrong_type")
+    texts = []
+    for item in items:
+        if isinstance(item, bool) or not isinstance(item, str | int | float):
+            raise _Bad("wrong_type")
+        if (isinstance(item, float) and not math.isfinite(item)) or (isinstance(item, int) and abs(item) >= 10**30):
+            raise _Bad("wrong_type")
+        text = " ".join(str(item).replace("\x00", "").encode("utf-8", "replace").decode().split())
+        if len(text) > MAX_LENGTH:
+            raise _Bad("wrong_type")
+        if text and text.casefold() not in {"null", "none", "n/a", "-"}:
+            texts.append(text)
+    if not texts:
+        raise _Bad("missing")
+    return texts
+
+
+def _clean(key: str, items: list[str], pages: list[Page]) -> tuple[Any, str | None, str | None, list[str]]:
+    """(value, reason, note, texts that must be printed in the document)."""
+    text = items[0]
+    if key == "container_numbers":
+        found = [_container(item) for item in items]
+        numbers = list(dict.fromkeys(number for number, _ in found))
+        seals = ", ".join(f"seal {seal}" for _, seal in found if seal)
+        return numbers, None, seals or None, numbers
+    if key in LISTS:
+        return items, None, None, items
+    if key == "total_packages":
+        return *_packages(text), None, [text]
+    if key in NUMBERS:
+        return *_amount(key, text, pages), None, [re.search(NUMBER, text)[0]]
+    if key in DATES:
+        return _date(text), None, None, [text]
+    if key == "currency":
+        if text.upper() not in CURRENCIES:
+            raise _Bad("currency_code")
+        return text.upper(), None, None, [text]
+    if key == "incoterms" and not re.match(rf"(?:{INCOTERMS})\b", text.upper()):
+        raise _Bad("incoterms_code")
+    booking = key in _LABELS and re.match(r"BK[\s-]?\d", text.upper())
+    return text, "other_number" if booking else None, None, [text]
+
+
+def _container(text: str) -> tuple[str, str | None]:
+    match = re.fullmatch(r"([A-Z]{4}[\s-]*(?:[0-9][\s-]*){7})(.*)", text.upper())
+    if not match:
+        raise _Bad("container_shape")
+    number, rest = re.sub(r"[\s-]", "", match[1]), match[2]
+    if not rest:
+        return number, None
+    seal = re.fullmatch(r"[\s/,:|-]*(?:SEAL(?:\s*NO)?[\s.:]*)?([A-Z]{0,4}[\s-]?[0-9]{4,10})", rest)
+    # an eighth digit is a misread number, and a second container must not get lost as a "seal"
+    if not seal or rest[0].isdigit() or re.fullmatch(r"[A-Z]{4}[\s-]?[0-9]{7}", seal[1]):
+        raise _Bad("container_shape")
+    return number, seal[1]
+
+
+def _packages(text: str) -> tuple[str, str | None]:
+    match = re.fullmatch(rf"({NUMBER})\s*([A-Z]+)\.?", text.upper())
+    if not match or match[2] not in PACKAGE_UNITS:
+        raise _Bad("package_unit")
+    number = parse_number(match[1])
+    if number.value is None or number.value < 1 or number.value % 1:
+        raise _Bad("ambiguous_number")
+    return f"{int(number.value)} {match[2]}", "ambiguous_number" if number.ambiguous else None
+
+
+def _amount(key: str, text: str, pages: list[Page]) -> tuple[str, str | None]:
+    match = re.search(NUMBER, text)
+    if not match:
+        raise _Bad("not_a_number")
+    unit = (text[: match.start()] + text[match.end() :]).upper().strip(" .:")
+    if key.endswith("_weight"):
+        in_other_unit = any(_letters(word.text) in OTHER_WEIGHTS for page in pages for word in page.words)
+        with_unit = unit and any(_find("total_packages", page.words, text) for page in pages)
+        if unit not in KILOGRAMS | {""} or (in_other_unit and not with_unit):
+            raise _Bad("weight_unit")
+    elif unit not in MONEY_SIGNS:
+        raise _Bad("money_unit")
+    number = parse_number(match[0])
+    if number.value is None:
+        raise _Bad("ambiguous_number")
+    return format(number.value, "f"), "ambiguous_number" if number.ambiguous else None
+
+
+def _date(text: str) -> str:
+    """ISO date. 08/01/2022 can be January or August, so a person decides."""
+    if match := re.fullmatch(r"([0-9]{4})-([0-9]{1,2})-([0-9]{1,2})", text):
+        year, month, day = map(int, match.groups())
+    elif match := re.fullmatch(r"([0-9]{1,2})[\s/.-]+([A-Za-z]{3})[a-z]*[\s/.,-]+([0-9]{4})", text, re.I):
+        day, month, year = int(match[1]), MONTHS.get(match[2].lower(), 0), int(match[3])
+    elif match := re.fullmatch(r"([A-Za-z]{3})[a-z]*\.? ([0-9]{1,2}),? ([0-9]{4})", text, re.I):
+        month, day, year = MONTHS.get(match[1].lower(), 0), int(match[2]), int(match[3])
+    elif match := re.fullmatch(r"([0-9]{1,2})[/.-]([0-9]{1,2})[/.-]([0-9]{4})", text):
+        day, month, year = map(int, match.groups())
+        if month > 12:
+            day, month = month, day
+        elif day <= 12 and day != month:
+            raise _Bad("ambiguous_date")
+    else:
+        raise _Bad("ambiguous_date")
+    try:
+        return date(year, month, day).isoformat()
+    except ValueError as error:
+        raise _Bad("ambiguous_date") from error
+
+
+# --- the text layer ---
+
+def _letters(text: str) -> str:
+    return re.sub(r"[\W_]+", "", text).upper()
+
+
+def _find(key: str, words: tuple[Word, ...], text: str) -> list[int]:
+    """Where `text` is printed: index of the first word of each place. Only whole words count, so a cut-off number
+    is not found. Amounts keep their separators; other values are compared by letters and digits only."""
+    if key in NUMBERS:
+        def form(word: str) -> str:
+            return re.sub(r"\s", "", word).strip("():;,").upper()
+    else:
+        form = _letters
+    tokens = [(i, form(part)) for i, word in enumerate(words)
+              for part in (word.text.split("/") if key == "container_numbers" else [word.text])]
+    tokens = [(i, token) for i, token in tokens if token]
+    target = form(text)
+    places = []
+    for start, (index, _) in enumerate(tokens):
+        joined = ""
+        for last, token in tokens[start:]:
+            joined += token
+            if not target.startswith(joined):
+                break
+            if joined == target:
+                if key not in NUMBERS or not (_grouped(words, index - 1) or _grouped(words, last)):
+                    places.append(index)
+                break
+    if not places and key in NUMBERS and key != "total_packages":  # "USD13,600.00", or 13600.00 for 13,600.00
+        wanted = parse_number(text).value
+        places = [i for i, word in enumerate(words) if wanted is not None and parse_number(word.text).value == wanted
+                  and not (_grouped(words, i - 1) or _grouped(words, i))]
+    return places
+
+
+def _grouped(words: tuple[Word, ...], i: int) -> bool:
+    """Do word i and the next one form one number with a space for thousands, such as "4 705.93"?"""
+    if not 0 <= i < len(words) - 1:
+        return False
+    first, second = words[i], words[i + 1]
+    return (abs(first.y0 - second.y0) < 2 and 0 <= second.x0 - first.x1 < (first.y1 - first.y0) / 2
+            and re.search(r"(?:^|\D)[0-9]{1,3}$", first.text) is not None
+            and re.match(r"[0-9]{3}(?:\D|$)", second.text) is not None)
+
+
+def _label_kind(key: str, words: tuple[Word, ...], place: int) -> str | None:
+    """Does the label left of the value, or else above it, name this field or another one?"""
+    value = words[place]
+    height = value.y1 - value.y0
+    middle = (value.y0 + value.y1) / 2
+    left = [w for w in words if w.y0 < middle < w.y1 and w.x1 <= value.x0 + 1]
+    above = [w for w in words if -height / 2 < value.y0 - w.y1 < height and w.x0 >= value.x0 - height / 2]
+    for label in (_phrase(sorted(left, key=lambda w: -w.x0), height), _phrase(sorted(above), height)):
+        if re.search(rf"\b(?:{_LABELS[key]})", label):
+            return "own"
+        if any(re.search(rf"\b(?:{pattern})", label) for pattern in _LABELS.values()):
+            return "other"
+    return None
+
+
+def _phrase(words: list[Word], height: float) -> str:
+    """The words from the nearest one on, up to the first wide gap: one label, not the whole line."""
+    phrase = words[:1]
+    for word in words[1:]:
+        if max(phrase[-1].x0 - word.x1, word.x0 - phrase[-1].x1) > height:
+            break
+        phrase.append(word)
+    return " ".join(word.text for word in sorted(phrase)).upper()
+

@@ -4,9 +4,10 @@ import re
 import uuid
 from collections.abc import Sequence
 from datetime import datetime
+from pathlib import Path
 from typing import BinaryIO
 
-from sqlalchemy import DateTime, FetchedValue, ForeignKey, select
+from sqlalchemy import DateTime, FetchedValue, ForeignKey, func, select
 from sqlalchemy.orm import Mapped, Session, mapped_column, relationship, selectinload
 
 from ...db import Base
@@ -14,6 +15,7 @@ from .. import jobs
 from ..audit import service as audit
 from ..auth.service import CurrentUser
 from . import storage
+from .storage import PDF_LOCK as PDF_LOCK  # for every other use of PyMuPDF in this process
 
 DOC_TYPES = {"bill_of_lading": "Bill of lading", "packing_list": "Packing list", "invoice": "Invoice"}
 
@@ -94,6 +96,26 @@ def list_batches(session: Session, company_id: uuid.UUID) -> Sequence[Batch]:
 
 def get_batch(session: Session, company_id: uuid.UUID, batch_id: uuid.UUID) -> Batch | None:
     return session.scalar(select(Batch).where(Batch.id == batch_id, Batch.company_id == company_id))
+
+
+def documents_of(session: Session, batch_id: uuid.UUID) -> list[Document]:
+    """For the worker, which acts for every company."""
+    return session.get_one(Batch, batch_id).documents
+
+
+def file_of(document: Document) -> Path:
+    return storage.path_of(document.sha256)
+
+
+def lock_while_extracting(session: Session, batch_id: uuid.UUID) -> Batch | None:
+    """The batch, locked until the transaction ends; None once extraction is over, so nothing late is written."""
+    batch = session.get_one(Batch, batch_id, with_for_update=True, populate_existing=True)
+    return batch if batch.status == "extracting" else None
+
+
+def set_status(batch: Batch, status: str) -> None:
+    batch.status = status
+    batch.updated_at = func.now()
 
 
 def _shown_name(filename: str) -> str:
