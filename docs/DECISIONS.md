@@ -1,0 +1,17 @@
+# Decisions
+
+One line each. Newest at the bottom. "Owner" means the owner's written instruction for the v6 session.
+
+- D01 Work stays local: no push, no pull request, no pushed tag, no history rewrite. The tag `v5.2-hackathon` is local (Owner). Where the plan says "in the pull request", the text goes in `docs/PROGRESS.md`.
+- D02 Tests use a real PostgreSQL 17 from the npm package `@embedded-postgres/<platform>`, kept in `.local-db/` (git-ignored). LaporIn does the same with this package family. CI uses a PostgreSQL service instead, through `TEST_DATABASE_URL`.
+- D03 SQLAlchemy runs synchronously on psycopg 3. The LangGraph PostgreSQL checkpointer needs psycopg 3 as well, and its async mode does not work on the default Windows event loop.
+- D04 Providers answer with the field names in `finetune/schema.py` (`KEYS`), one set per document. `CEISAFields` is the declaration-level schema, built from those fields by plain code.
+- D05 The audit writer `audit.service.record()` is made in Task 3, because Tasks 4 to 8 must write audit rows in their own transactions. Task 9 adds the check command, the database permissions and the page.
+- D06 The `current_user` dependency exists from Task 4 and answers 401 until Task 7 adds sign-in. There is no "disable auth" switch.
+- D07 A field that needs a person has status `needs_check` and a reason. Approval is refused until a person confirms or edits each such field.
+- D08 A model value that is not found in the PDF text layer goes to a person (`not_in_text`). A value read from an image page always goes to a person (`read_from_image`).
+- D09 Private mode is enforced while the app runs, not only in a test: settings refuse a remote Ollama address or an Ollama cloud model, and a Python audit hook refuses connections to hosts that are not configured local services.
+- D10 `olmocr` uses the v2 model only for pages with a text layer (typed). Scans and photos use the base model, and every value goes to a person.
+- D11 The `stub` provider returns recorded answers for known fictional files, found by SHA-256. For any other file it returns empty fields with a reason. It never guesses.
+- D12 The database holds the approval. The LangGraph checkpoint only holds the place in the flow, so a resumed graph reads the approved review again from the database before it submits.
+- D13 The application number (AJU) is made once per approved review and sent with every attempt. The simulator returns the existing record for a known number, so a crash between sending and saving cannot create a second submission.
