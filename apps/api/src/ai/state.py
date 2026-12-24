@@ -18,6 +18,7 @@ class DocumentState(TypedDict):
     ocr_candidates: dict
     ocr_conflicts: list[dict]
     field_confidences: dict[str, float]
+    ambiguous_fields: list[str]
 
 class ExtractionGraphState(TypedDict):
     """The state of the document extraction LangGraph."""

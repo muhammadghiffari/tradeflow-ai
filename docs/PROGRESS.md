@@ -32,3 +32,10 @@ Result: before the `conftest.py` change, collection stopped with `7 validation e
 | `test_storage_service.py::test_upload_document_streams_bytes_to_minio` | Same: it takes the Supabase path and the client is not initialised. |
 
 `ruff check .` in `apps/api` reports 35 errors in the old code, so the CI ruff step is red until the old modules are removed.
+
+## Task 2, one number parser: done
+
+- `apps/api/src/modules/extraction/numbers.py`; `_as_float`, `_to_float`, `_to_int` and the weight parsing of the three old modules now use it. Ambiguous or unsafe numbers send the batch to review.
+- Proof (in `apps/api`, slim env of Task 1): `python -m pytest -q --ignore=tests/integration` gives `5 failed, 63 passed`. The 5 are the Task 1 failures other than F4, which is fixed. `ruff check src/modules tests/extraction`: `All checks passed!`
+- Still parsing numbers on their own, in code that Task 5 removes: `validation_rules_svc._as_float`, `ocr_conflict_svc._normalize_value`, `risk.py`, `_field_format_valid` and the two backfill scripts.
+- Limit: in packing-list table rows a space separates columns, so space-grouped thousands are not read there. Numbers that the language model itself returns are not re-parsed by this task.

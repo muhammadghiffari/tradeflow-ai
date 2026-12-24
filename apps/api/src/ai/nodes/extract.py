@@ -22,6 +22,7 @@ except Exception:  # pragma: no cover - optional dependency
     ChatGoogleGenerativeAI = None
 
 from ...config import settings
+from ...modules.extraction.numbers import NUMBER, parse_field
 from ..state import ExtractionGraphState
 
 # Deterministic stub for tests/E2E
@@ -145,24 +146,6 @@ def _field_format_valid(field: str, value: object) -> bool:
     return True
 
 
-def _to_float(value: str | None) -> float | None:
-    if not value:
-        return None
-    try:
-        return float(value.replace(",", ""))
-    except ValueError:
-        return None
-
-
-def _to_int(value: str | None) -> int | None:
-    if not value:
-        return None
-    try:
-        return int(float(value.replace(",", "")))
-    except ValueError:
-        return None
-
-
 def _first_match(pattern: str, text: str, flags: int = re.IGNORECASE | re.MULTILINE) -> str | None:
     match = re.search(pattern, text, flags)
     if not match:
@@ -201,6 +184,7 @@ def _extract_digital_text_fields(doc: dict) -> dict:
 
     doc_type = doc.get("doc_type")
     fields: dict[str, object] = {}
+    ambiguous: set[str] = set()
 
     bl_number = _first_match(r"\bB/L\s+No\.\s*([A-Z0-9\-]+)", text)
     if bl_number:
@@ -241,19 +225,20 @@ def _extract_digital_text_fields(doc: dict) -> dict:
             value = _first_match(pattern, text)
             if value:
                 fields[field] = value
-        total_match = re.search(r"\bTOTAL:.*?(\d[\d,]*)\s+(?:CTNS|CARTONS|PACKAGES).*?([0-9,.]+)\s*KGS", text, re.IGNORECASE | re.DOTALL)
+        total_match = re.search(r"\bTOTAL:.*?(\d[\d.,]*)\s+(?:CTNS|CARTONS|PACKAGES).*?(" + NUMBER + r")\s*KGS", text, re.IGNORECASE | re.DOTALL)
         if total_match:
-            fields["total_packages"] = _to_int(total_match.group(1))
-            fields["gross_weight"] = _to_float(total_match.group(2))
+            fields["total_packages"] = parse_field("total_packages", total_match.group(1), ambiguous)
+            fields["gross_weight"] = parse_field("gross_weight", total_match.group(2), ambiguous)
 
     elif doc_type == "packing_list":
         date = _first_match(r"\bDate\s+([0-9]{1,2}-[A-Z]{3}-[0-9]{4})", text)
         if date:
             fields["bl_date"] = date
-        total_match = re.search(r"\bTOTAL\s*\(.+?\)\s+(\d[\d,]*)\s+(?:CARTONS|CTNS|PACKAGES).*?([0-9,.]+)\s+([0-9,.]+)\s+[0-9,.]+", text, re.IGNORECASE | re.DOTALL)
+        total_match = re.search(r"\bTOTAL\s*\(.+?\)\s+(\d[\d.,]*)\s+(?:CARTONS|CTNS|PACKAGES).*?([0-9,.]+)\s+([0-9,.]+)\s+[0-9,.]+", text, re.IGNORECASE | re.DOTALL)
         if total_match:
-            fields["total_packages"] = _to_int(total_match.group(1))
-            fields["gross_weight"] = _to_float(total_match.group(3))
+            # shortcut: space-grouped thousands are not read in table rows (space separates columns)
+            fields["total_packages"] = parse_field("total_packages", total_match.group(1), ambiguous)
+            fields["gross_weight"] = parse_field("gross_weight", total_match.group(3), ambiguous)
 
     elif doc_type == "invoice":
         for field, pattern in {
@@ -268,15 +253,17 @@ def _extract_digital_text_fields(doc: dict) -> dict:
             if value:
                 fields[field] = value
         for field, pattern in {
-            "fob_value": r"\bFOB Value\s+[A-Z]{3}\s+([0-9,.]+)",
-            "freight_value": r"\bFreight\s+[A-Z]{3}\s+([0-9,.]+)",
-            "insurance_value": r"\bInsurance\s+[A-Z]{3}\s+([0-9,.]+)",
-            "cif_value": r"\bCIF Value\s+[A-Z]{3}\s+([0-9,.]+)",
+            "fob_value": r"\bFOB Value\s+[A-Z]{3}\s+",
+            "freight_value": r"\bFreight\s+[A-Z]{3}\s+",
+            "insurance_value": r"\bInsurance\s+[A-Z]{3}\s+",
+            "cif_value": r"\bCIF Value\s+[A-Z]{3}\s+",
         }.items():
-            value = _to_float(_first_match(pattern, text))
+            value = parse_field(field, _first_match(f"{pattern}({NUMBER})", text), ambiguous)
             if value is not None:
                 fields[field] = value
 
+    if ambiguous:
+        doc["ambiguous_fields"] = sorted(ambiguous.union(doc.get("ambiguous_fields") or []))
     return {key: value for key, value in fields.items() if value not in (None, "")}
 
 

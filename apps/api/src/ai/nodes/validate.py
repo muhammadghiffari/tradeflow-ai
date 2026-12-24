@@ -27,6 +27,17 @@ async def validation_node(state: ExtractionGraphState) -> dict:
         results = []
         needs_review = True
 
+    ambiguous = sorted({field for doc in state.get("documents", []) for field in doc.get("ambiguous_fields") or []})
+    if ambiguous:
+        needs_review = True
+        results.append({
+            "rule_id": "AMBIGUOUS_NUMBER",
+            "rule_name": "Number needs a person",
+            "severity": "WARNING",
+            "message": f"Check against the document: {', '.join(ambiguous)}",
+            "affected_fields": ambiguous,
+        })
+
     return {
         "validation_results": results,
         "needs_human_review": needs_review,

@@ -25,6 +25,7 @@ from typing import Any
 import structlog
 
 from ..config import settings
+from ..modules.extraction.numbers import NUMBER, parse_field
 
 log = structlog.get_logger()
 
@@ -33,13 +34,13 @@ CEISA_FIELD_PATTERNS = {
         r"\b(?:NPWP|Tax\s*ID|TIN)[^\n0-9]*([0-9.\- ]{10,24})",
     ],
     "total_packages": [
-        r"\b(?:total\s+packages|packages|jumlah\s+koli|koli)[^\n0-9]*(\d{1,7})",
+        rf"\b(?:total\s+packages|packages|jumlah\s+koli|koli)[^\n0-9]*({NUMBER})",
     ],
     "gross_weight": [
-        r"\b(?:gross\s+weight|gross\s+wt|berat\s+kotor)[^\n0-9]*([0-9,.]+)",
+        rf"\b(?:gross\s+weight|gross\s+wt|berat\s+kotor)[^\n0-9]*({NUMBER})",
     ],
     "cif_value": [
-        r"\b(?:CIF|total\s+amount|invoice\s+value|nilai\s+cif)[^\n0-9]*(?:[A-Z]{3})?\s*([0-9,.]+)",
+        rf"\b(?:CIF|total\s+amount|invoice\s+value|nilai\s+cif)[^\n0-9]*({NUMBER})",
     ],
     "currency": [
         r"\b(?:currency|curr|mata\s+uang)[^\nA-Z]*([A-Z]{3})\b",
@@ -54,23 +55,9 @@ CEISA_FIELD_PATTERNS = {
 }
 
 
-def _as_float(value: str) -> float | None:
-    try:
-        # Handle European format: "11,603.000" (comma = thousands separator)
-        # Detect if comma is used as thousands: e.g., "11,603.000" has comma before 3+ digits before decimal
-        cleaned = value.strip()
-        if re.search(r"\d,\d{3}(\.|$)", cleaned):
-            cleaned = cleaned.replace(",", "")
-        else:
-            # Could be decimal comma: "11.603,000" -> 11603.0
-            cleaned = cleaned.replace(".", "").replace(",", ".")
-        return float(cleaned)
-    except (ValueError, AttributeError):
-        return None
-
-
-def extract_ceisa_fields_from_text(text: str) -> dict[str, Any]:
+def extract_ceisa_fields_from_text(text: str, ambiguous: set[str] | None = None) -> dict[str, Any]:
     """Lightweight field extraction from OCR text for candidate generation."""
+    ambiguous = set() if ambiguous is None else ambiguous
     fields: dict[str, Any] = {}
     for field, patterns in CEISA_FIELD_PATTERNS.items():
         for pattern in patterns:
@@ -78,19 +65,25 @@ def extract_ceisa_fields_from_text(text: str) -> dict[str, Any]:
             if not match:
                 continue
             value = match.group(1).strip(" :\t\r\n")
-            if field in {"gross_weight", "cif_value"}:
-                numeric = _as_float(value)
+            if field in {"total_packages", "gross_weight", "cif_value"}:
+                numeric = parse_field(field, value, ambiguous)
                 if numeric is None:
                     continue
                 fields[field] = numeric
-            elif field == "total_packages":
-                fields[field] = int(value.replace(",", ""))
             elif field == "currency":
                 fields[field] = value.upper()[:3]
             else:
                 fields[field] = re.sub(r"\s+", " ", value).strip()
             break
     return fields
+
+
+def _ambiguous_fields(candidates: dict[str, dict[str, Any]]) -> list[str]:
+    """Fields where any engine's text holds a number that a person must check."""
+    found: set[str] = set()
+    for candidate in candidates.values():
+        extract_ceisa_fields_from_text(candidate.get("text", ""), found)
+    return sorted(found)
 
 
 def _data_url(image_bytes: bytes, mime_type: str = "image/png") -> str:
@@ -142,6 +135,7 @@ class OCREngineService:
                     "ocr_candidates": candidates,
                     "quality_score": float(direct_candidate.get("confidence") or 1.0),
                     "document_mode": "digital_pdf_text",
+                    "ambiguous_fields": _ambiguous_fields(candidates),
                     "ocr_engine_latencies_ms": {
                         name: candidate.get("latency_ms") for name, candidate in candidates.items()
                     },
@@ -217,6 +211,7 @@ class OCREngineService:
             "ocr_candidates": candidates,
             "quality_score": quality_score,
             "document_mode": "rendered_ocr",
+            "ambiguous_fields": _ambiguous_fields(candidates),
             "ocr_engine_latencies_ms": {
                 name: candidate.get("latency_ms") for name, candidate in candidates.items()
             },

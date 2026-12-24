@@ -9,6 +9,7 @@ import re
 import structlog
 
 from ...config import settings
+from ...modules.extraction.numbers import NUMBER, parse_field
 from ...services.ocr_conflict_svc import reconcile_ocr_candidates
 from ..state import ExtractionGraphState
 
@@ -40,24 +41,28 @@ def _rule_based_candidates(doc: dict) -> dict:
 
     fields = {}
     npwp = re.search(r"\b(?:NPWP|Tax\s*ID)\D*([0-9.\- ]{10,24})", text, re.IGNORECASE)
-    packages = re.search(r"\b(?:total\s+packages|packages|koli)\D*(\d{1,7})", text, re.IGNORECASE)
-    gross = re.search(r"\b(?:gross\s+weight|gross)\D*([0-9,.]+)", text, re.IGNORECASE)
+    packages = re.search(rf"\b(?:total\s+packages|packages|koli)\D*({NUMBER})", text, re.IGNORECASE)
+    gross = re.search(rf"\b(?:gross\s+weight|gross)\D*({NUMBER})", text, re.IGNORECASE)
     cif = re.search(
-        r"\b(?:CIF|total\s+amount|invoice\s+value)\D*([A-Z]{3})?\s*([0-9,.]+)",
+        rf"\b(?:CIF|total\s+amount|invoice\s+value)\D*([A-Z]{{3}})?\s*({NUMBER})",
         text,
         re.IGNORECASE,
     )
 
     if npwp:
         fields["importer_npwp"] = npwp.group(1)
+    ambiguous: set[str] = set()
     if packages:
-        fields["total_packages"] = int(packages.group(1))
+        fields["total_packages"] = parse_field("total_packages", packages.group(1), ambiguous)
     if gross:
-        fields["gross_weight"] = float(gross.group(1).replace(",", ""))
+        fields["gross_weight"] = parse_field("gross_weight", gross.group(1), ambiguous)
     if cif:
         if cif.group(1):
             fields["currency"] = cif.group(1).upper()
-        fields["cif_value"] = float(cif.group(2).replace(",", ""))
+        fields["cif_value"] = parse_field("cif_value", cif.group(2), ambiguous)
+    if ambiguous:
+        doc["ambiguous_fields"] = sorted(ambiguous.union(doc.get("ambiguous_fields") or []))
+    fields = {key: value for key, value in fields.items() if value is not None}
 
     return {"fields": fields, "confidence": 0.68}
 
