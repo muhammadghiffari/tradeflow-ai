@@ -8,6 +8,7 @@ from .config import settings
 from .db import DbSession
 from .modules.extraction.routes import router as extraction
 from .modules.intake.routes import router as intake
+from .modules.validation.routes import router as validation
 
 if settings.private:
     private_mode.install(settings.service_hosts)
@@ -15,6 +16,7 @@ if settings.private:
 app = FastAPI(title="TradeFlow AI API", version="6.0.0")
 app.include_router(intake)
 app.include_router(extraction)
+app.include_router(validation)
 
 
 @app.get("/health")

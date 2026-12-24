@@ -84,3 +84,13 @@ Until later tasks: the API has only `/health`, the web app has no working sign-i
 | Kept, rewritten in `checks.py` | Dropped |
 |---|---|
 | Container shape and cleaning, currency list, date formats | Padding a 6-digit HS code with `00`, dates that guess day or month, the container check digit (D27), port code list, NPWP and NIB shapes (rules, Task 6), the second rule engine, `pib_builder.py` with its defaults (`USD`, `IDJKT`, `00000000`), `state.py` |
+
+## Task 6, validation and readiness: done
+
+- `src/modules/validation`: `validate(batch)` gives the findings, `readiness(findings, batch)` gives `blocked` or `ready`. `GET /api/batches/{id}/validation`, own company only.
+- The rules, limits and severities are in `packages/db/validation_rules.json`, which is read again for every check.
+- Proof (in `apps/api`): `uv run pytest -q` gives `432 passed in 108.88s (0:01:48)`, 68 of them in `tests/validation`. `uv run ruff check .`: `All checks passed!`
+- The happy set is `ready`. The rejected set is `blocked` by exactly the four mistakes its ground truth names: package count, CIF, HS code, NIB.
+- **Not active**: CV009 (vessel and voyage are read from one document only) and CV010 (ETD and ETA are not read).
+- **Form only, no lookup**: HS codes against BTKI (CV001) and port codes against UN/LOCODE (CV011). No official list is in the repo.
+- Deleted: `validation_rules_svc.py`, `ocr_conflict_svc.py` (it compared several OCR engines, and v6 has one provider), their tests, `nb5_xgboost.ipynb`. README and the v5.2 guides still mention XGBoost.
