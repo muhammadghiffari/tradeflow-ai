@@ -22,7 +22,8 @@ def parse_number(text: str) -> ParsedNumber:
     if len(found) > 1 or "%" in text:
         return ParsedNumber(None, True)
     before = text[: found[0].start()].rstrip()
-    if before.endswith("-"):
+    bracketed = before.endswith("(") and text[found[0].end() :].lstrip().startswith(")")
+    if bracketed or before.endswith(("-", "\u2212", "\u2013")):  # accounting brackets, minus sign, en dash
         return ParsedNumber(None, False)
     if re.search(r"(?<![A-Za-z])[.,]$", before):
         return ParsedNumber(None, True)
