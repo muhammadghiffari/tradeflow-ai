@@ -5,6 +5,7 @@ import uuid
 
 import psycopg
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import make_url, text
 
 # src.config needs a value at import; the `database` fixture sets the real one before the first connection.
@@ -14,7 +15,9 @@ import local_db  # noqa: E402  (scripts/local_db.py, see pythonpath in pyproject
 
 from src import db as app_db  # noqa: E402
 from src.config import settings  # noqa: E402
+from src.main import app  # noqa: E402
 from src.migrate import migrate  # noqa: E402
+from src.modules.auth.service import CurrentUser, current_user  # noqa: E402
 
 
 @pytest.fixture(scope="session")
@@ -74,3 +77,37 @@ def session(db):
     """One session on clean tables; it commits when the test commits or ends."""
     with app_db.session_scope() as open_session:
         yield open_session
+
+
+@pytest.fixture
+def make_user(db):
+    """Creates an operator, each in a new company unless one is given."""
+    def make(company_id: uuid.UUID | None = None) -> CurrentUser:
+        with app_db.session_scope() as session:
+            company_id = company_id or session.scalar(
+                text("INSERT INTO companies (name) VALUES ('PT Contoh Fiktif') RETURNING id"))
+            email = f"{uuid.uuid4().hex[:8]}@example.test"
+            user_id = session.scalar(
+                text("INSERT INTO users (company_id, email, password_hash) VALUES (:company, :email, '!') RETURNING id"),
+                {"company": company_id, "email": email})
+        return CurrentUser(id=user_id, company_id=company_id, email=email, role="operator")
+
+    return make
+
+
+@pytest.fixture
+def storage(tmp_path, monkeypatch):
+    """An empty STORAGE_DIR."""
+    monkeypatch.setattr(settings, "STORAGE_DIR", str(tmp_path / "storage"))
+    return tmp_path / "storage"
+
+
+@pytest.fixture
+def sign_in(storage):
+    """sign_in(user) makes every request come from that user until the next call; returns the HTTP client."""
+    def as_user(user: CurrentUser) -> TestClient:
+        app.dependency_overrides[current_user] = lambda: user
+        return TestClient(app)
+
+    yield as_user
+    app.dependency_overrides.pop(current_user, None)

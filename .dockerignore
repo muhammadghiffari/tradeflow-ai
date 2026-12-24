@@ -12,6 +12,7 @@ dist
 **/__pycache__
 .env
 .local-db
+storage
 .superpowers
 finetune
 eval

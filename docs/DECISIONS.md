@@ -23,3 +23,7 @@ One line each. Newest at the bottom. "Owner" means the owner's written instructi
 - D19 `migrate` waits for its lock by polling. A blocking advisory lock deadlocks with `CREATE INDEX CONCURRENTLY` in the LangGraph checkpointer setup (seen in a test).
 - D20 Settings hold only what running code uses: `DATABASE_URL` and `VALIDATION_RULES_PATH`. Each later task adds its own. Sessions are random tokens stored as hashes, so there is no `SECRET_KEY`.
 - D21 The old integration tests are deleted with the services they needed. CI runs all tests again, which ends D14.
+- D22 The API reads the upload form itself, after the sign-in check, and counts the bytes: an `UploadFile` parameter would store a body of any size before the first line of our code runs. Limits: 20 MB a file, 61 MB a request, 30 pages, 40 megapixels a picture (also for pictures inside a PDF).
+- D23 A file must start with the PDF, PNG or JPG signature at byte 0 and open completely. PDFs with other bytes before the header are refused, because such a file can be two formats at once.
+- D24 `STORAGE_DIR` (default `storage/`, git-ignored) must be the same folder for the API and the worker. Compose mounts one volume in both.
+- D25 The web app sends `/api/*` to the API as a `fallback` rewrite, so its own NextAuth routes keep working until Task 7. `proxyClientMaxBodySize` is 61 MB: with the Next default of 10 MB a larger upload hung for 30 s and failed (seen in a real run).

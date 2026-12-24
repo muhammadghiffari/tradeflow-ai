@@ -40,3 +40,6 @@ apps/api/eval_data/
 *.log
 llamacpp.zip
 hf-space/
+next-env.d.ts
+*.tsbuildinfo
+/storage/

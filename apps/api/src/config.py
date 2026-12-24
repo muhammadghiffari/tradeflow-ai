@@ -12,6 +12,7 @@ class Settings(BaseSettings):
 
     DATABASE_URL: str  # postgresql+psycopg://...; holds a password, so it has no default
     VALIDATION_RULES_PATH: str = "packages/db/validation_rules.json"
+    STORAGE_DIR: str = "storage"  # uploaded files; relative to the repository root, shared by the API and the worker
 
 
 settings = Settings()

@@ -1,0 +1,102 @@
+"""Batches of three shipping documents: upload, list, open."""
+
+import re
+import uuid
+from collections.abc import Sequence
+from datetime import datetime
+from typing import BinaryIO
+
+from sqlalchemy import DateTime, FetchedValue, ForeignKey, select
+from sqlalchemy.orm import Mapped, Session, mapped_column, relationship, selectinload
+
+from ...db import Base
+from .. import jobs
+from ..audit import service as audit
+from ..auth.service import CurrentUser
+from . import storage
+
+DOC_TYPES = {"bill_of_lading": "Bill of lading", "packing_list": "Packing list", "invoice": "Invoice"}
+
+
+class UploadRefused(Exception):  # noqa: N818
+    """Nothing was saved; the text is for the user."""
+
+
+class Batch(Base):
+    __tablename__ = "batches"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=FetchedValue())
+    company_id: Mapped[uuid.UUID]
+    created_by: Mapped[uuid.UUID]
+    status: Mapped[str] = mapped_column(server_default=FetchedValue())
+    version: Mapped[int] = mapped_column(server_default=FetchedValue())
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=FetchedValue())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=FetchedValue())
+    documents: Mapped[list["Document"]] = relationship(order_by="Document.doc_type")
+
+
+class Document(Base):
+    __tablename__ = "documents"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=FetchedValue())
+    batch_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("batches.id"))
+    doc_type: Mapped[str]
+    filename: Mapped[str]
+    sha256: Mapped[str]
+    mime: Mapped[str]
+    size: Mapped[int]
+
+
+def create_batch(session: Session, user: CurrentUser, uploads: Sequence[tuple[str, str, BinaryIO]]) -> Batch:
+    """Save (doc_type, filename, content) of the three documents, and queue the extraction."""
+    if sorted(doc_type for doc_type, _, _ in uploads) != sorted(DOC_TYPES):
+        raise UploadRefused("Upload exactly one bill of lading, one packing list and one invoice.")
+
+    documents: dict[str, Document] = {}  # by SHA-256
+    with storage.staging() as folder:
+        for doc_type, filename, content in uploads:
+            staged = folder / doc_type
+            try:
+                sha256, mime = storage.stage(content, staged)
+            except storage.BadFile as error:
+                raise UploadRefused(f"{DOC_TYPES[doc_type]}: {error}") from error
+            if same := documents.get(sha256):
+                raise UploadRefused(f"{DOC_TYPES[same.doc_type]} and {DOC_TYPES[doc_type].lower()} are the same file. "
+                                    "Choose a different file for one.")
+            documents[sha256] = Document(
+                doc_type=doc_type, filename=_shown_name(filename), sha256=sha256, mime=mime, size=staged.stat().st_size)
+        # files first: a file without a row is harmless, a row without its file is not
+        for sha256, document in documents.items():
+            storage.keep(folder / document.doc_type, sha256)
+
+    in_order = sorted(documents.values(), key=lambda document: document.doc_type)  # as a later read gives them
+    batch = Batch(company_id=user.company_id, created_by=user.id, documents=in_order)
+    session.add(batch)
+    session.flush()
+    jobs.enqueue(session, "extract", {"batch_id": str(batch.id)}, f"extract:{batch.id}")
+    audit.record(
+        session, action="batch.created", actor=user.email, company_id=user.company_id, batch_id=batch.id,
+        user_id=user.id, after={"documents": [
+            {"doc_type": d.doc_type, "filename": d.filename, "sha256": d.sha256, "size": d.size}
+            for d in batch.documents
+        ]},
+    )
+    return batch
+
+
+def list_batches(session: Session, company_id: uuid.UUID) -> Sequence[Batch]:
+    # shortcut: only the newest 100, add paging when a company has more
+    return session.scalars(
+        select(Batch).where(Batch.company_id == company_id).order_by(Batch.created_at.desc()).limit(100)
+        .options(selectinload(Batch.documents))
+    ).all()
+
+
+def get_batch(session: Session, company_id: uuid.UUID, batch_id: uuid.UUID) -> Batch | None:
+    return session.scalar(select(Batch).where(Batch.id == batch_id, Batch.company_id == company_id))
+
+
+def _shown_name(filename: str) -> str:
+    """The user's file name for display: last part only, no control or direction characters."""
+    name = re.split(r"[/\\]", filename)[-1]
+    return "".join(char for char in name if char.isprintable()).strip()[:200] or "unnamed"

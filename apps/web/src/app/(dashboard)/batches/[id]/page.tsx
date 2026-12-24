@@ -151,7 +151,7 @@ export default function BatchDetailPage() {
     }
   };
 
-  const hasCritical = MOCK_VALIDATIONS.some((v) => v.severity === "CRITICAL_FAIL" && !v.resolved);
+  const hasCritical = MOCK_VALIDATIONS.some((v: any) => v.severity === "CRITICAL_FAIL" && !v.resolved);
 
   return (
     <div className="p-8 space-y-6 max-w-5xl mx-auto">
@@ -289,7 +289,7 @@ export default function BatchDetailPage() {
           </p>
           <div className="space-y-2.5 mt-2">
             {(["CRITICAL_FAIL", "WARNING", "PASS"] as const).map((sev) => {
-              const count = MOCK_VALIDATIONS.filter((v) => v.severity === sev).length;
+              const count = MOCK_VALIDATIONS.filter((v: any) => v.severity === sev).length;
               return (
                 <div key={sev} className="flex items-center justify-between text-xs font-semibold">
                   <div className="flex items-center gap-2">

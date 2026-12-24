@@ -60,3 +60,12 @@ Kept for later tasks (not imported by the app yet):
 Dropped (history has them): in `apps/api/src` the folders `ai`, `auth`, `routers`, `scripts`, `tasks`, `utils`, the file `dependencies.py`, and the services azure_quota, blockchain, ceisa_svc, hs, ingest, insw_check, notification, ocr_engine, predictor; `packages/agents` graph and nodes; the four OCR service folders in `apps/`; v5 migrations and seeds; `infra/`; all old files in `scripts/`; `docker-compose.integration.yml`; `LOCAL_SERVICES.md`.
 
 Until later tasks: the API has only `/health`, the web app has no working sign-in (Task 7), and the rule "an ambiguous number sends the batch to review" (D15) has no caller, because the old pipeline that applied it is gone (Task 5). README and the v5.2 guides still describe the old setup.
+
+## Task 4, intake: done
+
+- `POST /api/batches`, `GET /api/batches`, `GET /api/batches/{id}`, `GET /api/batches/{id}/documents/{doc_id}/file` in `src/modules/intake`. `_infer_doc_type` and the MinIO code had already gone with Task 3.
+- Proof (in `apps/api`): `uv run pytest -q` gives `132 passed in 39.32s`, 50 of them in `tests/intake`. `uv run ruff check .`: `All checks passed!`
+- Web: `pnpm --filter web typecheck` and `pnpm --filter web build` pass, the first time in v6. 13 dependencies that nothing used are gone, and `next-env.d.ts` and `*.tsbuildinfo` are git-ignored.
+- Also run by hand with `next start`, the real API and PostgreSQL, with a fictional user in place of sign-in: three PDFs of 15 MB through the web address gave 201 in 0.8 s, and the upload page showed the API's refusal of a renamed file.
+- Until Task 7 every `/api/batches` call answers 401, and the batch, review and dashboard pages still call the old `/api/v1` addresses.
+- **Not run**: the new `uploads` volume in Docker (`docker compose config -q` accepts it).

@@ -12,6 +12,7 @@ ENV PATH="/app/apps/api/.venv/bin:$PATH" PYTHONUNBUFFERED=1
 COPY apps/api/src ./src
 COPY packages/db /app/packages/db
 
-RUN useradd --create-home app
+# the uploads volume takes its owner from this folder
+RUN useradd --create-home app && install -d -o app /app/storage
 USER app
 CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8888"]
