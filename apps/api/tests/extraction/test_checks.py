@@ -133,6 +133,16 @@ def test_swapped_ports_are_seen(tmp_path):
     assert (fields["port_of_loading"].reason, fields["port_of_discharge"].reason) == ("other_number", None)
 
 
+@pytest.mark.parametrize("answer,value,reason", [
+    (["8480.79.00", "731990"], ["8480.79.00", "731990"], None), (["HS 84807900"], ["84807900"], None),
+    (['["84807900"'], None, "hs_shape"), (["T8807900"], None, "hs_shape"), (["84"], None, "hs_shape"),
+])
+def test_hs_codes(answer, value, reason, tmp_path):
+    field = on_paper("hs_codes", answer, tmp_path, doc_type="invoice")
+
+    assert (field.value, field.reason) == (value, reason)
+
+
 def test_currency_is_a_known_code(tmp_path):
     assert on_paper("currency", "usd", tmp_path, doc_type="invoice").value == "USD"
     assert on_paper("currency", "US DOLLAR", tmp_path, doc_type="invoice").reason == "currency_code"
@@ -282,7 +292,7 @@ def test_smoke_answers_on_the_real_pdfs():
             if field.reason:
                 flagged[i, key] = field.reason
     assert flagged == {(1, "total_packages"): "package_unit", (1, "net_weight"): "missing",
-                       (2, "hs_codes"): "not_in_text", (4, "net_weight"): "weight_unit", (5, "hs_codes"): "not_in_text"}
+                       (2, "hs_codes"): "hs_shape", (4, "net_weight"): "weight_unit", (5, "hs_codes"): "hs_shape"}
 
 
 def test_values_are_plain_json():

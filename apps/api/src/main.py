@@ -3,11 +3,18 @@
 from fastapi import FastAPI
 from sqlalchemy import text
 
+from . import private_mode
+from .config import settings
 from .db import DbSession
+from .modules.extraction.routes import router as extraction
 from .modules.intake.routes import router as intake
+
+if settings.private:
+    private_mode.install(settings.service_hosts)
 
 app = FastAPI(title="TradeFlow AI API", version="6.0.0")
 app.include_router(intake)
+app.include_router(extraction)
 
 
 @app.get("/health")

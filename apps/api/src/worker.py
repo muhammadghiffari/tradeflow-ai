@@ -11,7 +11,11 @@ from collections.abc import Callable
 
 from sqlalchemy.orm import Session
 
+from . import private_mode
+from .config import settings
 from .db import session_scope
+from .modules.extraction.graph import run_to_review
+from .modules.extraction.service import give_up as extraction_failed
 from .modules.jobs import Job, LeaseLost, bury_abandoned, claim, fail, finish
 
 log = logging.getLogger(__name__)
@@ -21,9 +25,9 @@ POLL_SECONDS = 1.0
 # kind -> handler(session, job). The handler's changes and "done" are saved in one transaction; an exception undoes
 # them and the job is tried again later. So a handler may run more than once, and what must survive a failed attempt
 # goes in its own session_scope().
-HANDLERS: dict[str, Callable[[Session, Job], None]] = {}
+HANDLERS: dict[str, Callable[[Session, Job], None]] = {"extract": run_to_review}
 # kind -> hook(session, job), called when a job is given up: put the batch in a state that a person can see.
-ON_DEAD: dict[str, Callable[[Session, Job], None]] = {}
+ON_DEAD: dict[str, Callable[[Session, Job], None]] = {"extract": extraction_failed}
 
 
 def drain() -> int:
@@ -44,6 +48,8 @@ def run(stop: threading.Event) -> None:
 
 
 def main(args: list[str]) -> None:
+    if settings.private:
+        private_mode.install(settings.service_hosts)
     if args == ["--once"]:
         drain()
         return

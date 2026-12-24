@@ -104,8 +104,12 @@ def _clean(key: str, items: list[str], pages: list[Page]) -> tuple[Any, str | No
         numbers = list(dict.fromkeys(number for number, _ in found))
         seals = ", ".join(f"seal {seal}" for _, seal in found if seal)
         return numbers, None, seals or None, numbers
-    if key in LISTS:
-        return items, None, None, items
+    if key == "hs_codes":
+        codes = [re.fullmatch(r"(?:HS(?: CODE)?[\s.:]*)?([0-9][0-9. ]{2,12}[0-9])", item.upper()) for item in items]
+        if not all(codes):
+            raise _Bad("hs_shape")
+        codes = list(dict.fromkeys(code[1] for code in codes))
+        return codes, None, None, codes
     if key == "total_packages":
         return *_packages(text), None, [text]
     if key in NUMBERS:

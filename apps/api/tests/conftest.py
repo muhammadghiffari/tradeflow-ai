@@ -10,6 +10,7 @@ from sqlalchemy import make_url, text
 
 # src.config needs a value at import; the `database` fixture sets the real one before the first connection.
 os.environ["DATABASE_URL"] = "postgresql+psycopg://use-the-db-fixture.invalid/none"
+os.environ["EXTRACTION_PROVIDER"] = "stub"  # also when the developer's .env says otherwise
 
 import local_db  # noqa: E402  (scripts/local_db.py, see pythonpath in pyproject.toml)
 
