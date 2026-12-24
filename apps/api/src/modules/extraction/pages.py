@@ -46,7 +46,9 @@ def _read(page: pymupdf.Page) -> Page:
     image = _jpeg(Image.frombytes("RGB", (pixels.width, pixels.height), pixels.samples))
     if _is_picture(page):
         return Page(page.number + 1, "", image, "image")
-    words = tuple(Word(*(pymupdf.Rect(word[:4]) * page.rotation_matrix), word[4]) for word in page.get_text("words"))
+    words = tuple(Word(*word[:5]) for word in page.get_text("words"))
+    if page.rotation:
+        words = tuple(Word(*(pymupdf.Rect(word[:4]) * page.rotation_matrix), word.text) for word in words)
     return Page(page.number + 1, page.get_text("text", sort=True), image, "text", words)
 
 

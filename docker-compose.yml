@@ -7,6 +7,16 @@ x-backend: &backend
   restart: unless-stopped
   environment:
     DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD}@db:5432/tradeflow
+    CEISA_BASE_URL: http://simulator:8006
+    EXTRACTION_PROVIDER: ${EXTRACTION_PROVIDER:-stub}
+    # Ollama runs on this computer, outside Docker
+    OLLAMA_BASE_URL: http://host.docker.internal:11434
+    OLLAMA_MODEL: ${OLLAMA_MODEL:-granite4:3b}
+    GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    OLMOCR_BASE_URL: ${OLMOCR_BASE_URL:-}
+    OLMOCR_TYPED_MODEL: ${OLMOCR_TYPED_MODEL:-}
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
   volumes:
     - uploads:/app/storage
 

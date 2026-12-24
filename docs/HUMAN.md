@@ -8,3 +8,23 @@ Urutan: yang paling cepat dulu. Diisi sambil jalan.
 2. Salin `.env.example` menjadi `.env`, lalu ganti `POSTGRES_PASSWORD` (huruf dan angka saja).
 3. Di folder repo jalankan `docker compose up -d --build`, lalu `docker compose ps`. `db` dan `api` harus `healthy`.
 4. Selesai: `docker compose down`.
+
+## Coba mode privat dengan Ollama (sekitar 30 menit, unduhan sekitar 2,1 GB ditambah aplikasi Ollama)
+Belum pernah dijalankan dengan model asli, karena Ollama tidak terpasang di sini. Pastikan sisa disk minimal 6 GB, dan tutup aplikasi lain supaya RAM cukup.
+1. Pasang Ollama dari https://ollama.com/download lalu buka. Jangan login ke akun Ollama.
+2. Matikan fitur cloud: buat file `C:\Users\<nama>\.ollama\server.json` berisi `{"disable_ollama_cloud": true}`. Tutup Ollama dari ikon di pojok kanan bawah, lalu buka lagi.
+3. Di terminal: `ollama pull granite4:3b`
+4. Di file `.env` tambahkan:
+   ```
+   EXTRACTION_PROVIDER=ollama
+   OLLAMA_MODEL=granite4:3b
+   ```
+   `DATABASE_URL` harus ke komputer ini (`127.0.0.1`), kalau tidak, aplikasi menolak jalan.
+5. Pakai dokumen fiktif saja, karena isi dokumen ikut tersimpan di hasilnya:
+   ```
+   cd apps/api
+   uv run python -m src.modules.extraction.try_local "../../eval/integration_fixtures/CIPL_HappyPath_CDP_01/BL_MAEU-CT-08842.pdf" bill_of_lading
+   ```
+6. Hasil dan waktunya tersimpan di `docs/evidence/ollama-<tanggal>.json`. Ulangi untuk `packing_list` dan `invoice`.
+7. Kalau muncul `provider_timeout`, naikkan `EXTRACTION_TIMEOUT` di `.env` (dalam detik, bawaannya 300). Kalau muncul `provider_error`, cek Ollama terbuka dan modelnya sudah diunduh (`ollama list`).
+8. Kalau mau kembali ke data contoh: ubah menjadi `EXTRACTION_PROVIDER=stub`.

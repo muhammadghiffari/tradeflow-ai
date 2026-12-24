@@ -69,3 +69,18 @@ Until later tasks: the API has only `/health`, the web app has no working sign-i
 - Also run by hand with `next start`, the real API and PostgreSQL, with a fictional user in place of sign-in: three PDFs of 15 MB through the web address gave 201 in 0.8 s, and the upload page showed the API's refusal of a renamed file.
 - Until Task 7 every `/api/batches` call answers 401, and the batch, review and dashboard pages still call the old `/api/v1` addresses.
 - **Not run**: the new `uploads` volume in Docker (`docker compose config -q` accepts it).
+
+## Task 5, extraction and private mode: done; no real model was run
+
+- Providers `stub`, `gemini`, `ollama`, `olmocr` behind one interface; `EXTRACTION_PROVIDER` chooses. Plain code in `modules/extraction/checks.py` checks every answer. LangGraph with the PostgreSQL checkpointer stops before `submit`. `GET /api/batches/{id}/fields`.
+- Proof (in `apps/api`): `uv run pytest -q` gives `368 passed in 93.66s (0:01:33)`. `uv run ruff check .`: `All checks passed!`
+- Private mode (R3): `tests/extraction/test_private_mode.py` runs upload, worker and review in its own process against a small fake Ollama on 127.0.0.1, with proxy variables set to an outside address. Only this computer was contacted. The same flow with a leaking provider and a leaking thread is noticed and stopped.
+- Checks on the saved answers of `finetune/results`, on the 60 dev documents with a clean text layer: all 18 v2 mistakes are flagged. For the base model 87 of 93 are flagged and 6 pass. 22 right v2 values are also flagged, for an ambiguous date or number. This does not measure real documents.
+- **Not shown**: a real Ollama, Gemini or olmOCR call. Steps for Ollama are in `docs/HUMAN.md`. The new settings in `docker-compose.yml` pass `docker compose config -q` and were not started.
+- The guard covers the `api` and `worker` processes. It cannot see child processes, native code with its own sockets, the web app, or what the Ollama program does itself.
+
+`packages/agents` is deleted (history has it, last in `fd9e092`).
+
+| Kept, rewritten in `checks.py` | Dropped |
+|---|---|
+| Container shape and cleaning, currency list, date formats | Padding a 6-digit HS code with `00`, dates that guess day or month, the container check digit (D27), port code list, NPWP and NIB shapes (rules, Task 6), the second rule engine, `pib_builder.py` with its defaults (`USD`, `IDJKT`, `00000000`), `state.py` |

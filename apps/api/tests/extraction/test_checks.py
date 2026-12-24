@@ -1,10 +1,12 @@
 import json
 import re
+from unittest.mock import patch
 
 import pymupdf
 import pytest
 
 from src.config import REPO
+from src.modules.extraction import pages as pages_module
 from src.modules.extraction.checks import check_document
 from src.modules.extraction.pages import Page, read_pages
 from src.modules.extraction.schema import KEYS
@@ -235,9 +237,14 @@ def test_the_rebuilt_dev_labels_are_the_original_ones():
 
 @pytest.fixture(scope="module")
 def judged(tmp_path_factory):
+    # the pictures are not needed here, and drawing them small takes most of the time
+    with patch.object(pages_module, "_jpeg", return_value=b""):
+        return _judge(tmp_path_factory.mktemp("dev") / "dev.pdf")
+
+
+def _judge(path):
     """[(set, image, key, raw answer, right/wrong/..., checked field)] on typed pages and again as photos."""
-    schema, score, _ = finetune()
-    path, rows = tmp_path_factory.mktemp("dev") / "dev.pdf", []
+    score, rows = finetune()[1], []
     for document in dev_documents():
         path.write_bytes(document["pdf"])
         pages = read_pages(path)

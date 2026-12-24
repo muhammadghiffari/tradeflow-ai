@@ -89,6 +89,7 @@ def dev_documents() -> list[dict]:
     return rows
 
 
+@lru_cache
 def saved_answers(name: str) -> dict[str, str]:
     lines = (FINETUNE / "results" / f"{name}.jsonl").read_text(encoding="utf-8").splitlines()
     return {row["image"]: row["raw"] for row in map(json.loads, lines)}

@@ -63,7 +63,7 @@ def test_hash_still_matches_after_postgres_rewrites_the_json(company_id):
         record(session, action="a", actor="a", company_id=company_id, after=value)
 
     with session_scope() as session:
-        session.execute(text("SET TIME ZONE 'America/New_York'"))
+        session.execute(text("SET LOCAL TIME ZONE 'America/New_York'"))
         assert_chain(list(session.scalars(select(AuditLog))))
 
 

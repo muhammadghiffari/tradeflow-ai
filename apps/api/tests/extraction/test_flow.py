@@ -171,6 +171,23 @@ def test_a_crash_after_reading_does_not_ask_the_model_again_or_double_the_fields
     assert (len(asked), len(client.get(batch + "/fields").json())) == (3, sum(map(len, KEYS.values())))
 
 
+def test_a_crash_between_two_documents_keeps_the_answers_that_are_there(upload, monkeypatch):
+    client, batch = upload(fixture_set("CIPL_HappyPath_CDP_01", HAPPY))
+    asked, real = [], service.provider_for
+
+    def crash_once(doc_type, sha256):
+        asked.append(doc_type)
+        if asked == ["bill_of_lading", "invoice"]:
+            raise RuntimeError("power cut")
+        return real(doc_type, sha256)
+
+    monkeypatch.setattr(service, "provider_for", crash_once)
+    run_worker(2)
+
+    assert asked == ["bill_of_lading", "invoice", "invoice", "packing_list"]
+    assert client.get(batch).json()["status"] == "needs_review"
+
+
 def test_a_late_second_run_does_not_touch_what_a_person_edited(upload):
     client, batch = upload(fixture_set("CIPL_HappyPath_CDP_01", HAPPY))
     run_worker()

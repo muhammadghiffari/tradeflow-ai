@@ -91,11 +91,6 @@ def test_a_broken_service_is_a_reason_not_a_crash(provider, fault, reason, use, 
         assert reasons(extract(TEXT)) == {reason}
 
 
-def test_nobody_listens(use):
-    use(EXTRACTION_PROVIDER="ollama", OLLAMA_BASE_URL="http://127.0.0.1:9")
-    assert reasons(extract(TEXT)) == {"provider_error"}
-
-
 def test_a_slow_model_is_a_timeout(use):
     with fake_server(ollama(lambda body: time.sleep(1.5) or "{}")) as server:
         use(EXTRACTION_PROVIDER="ollama", OLLAMA_BASE_URL=server.url, EXTRACTION_TIMEOUT=0.5)

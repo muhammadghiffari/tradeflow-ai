@@ -63,7 +63,7 @@ class Settings(BaseSettings):
             raise ValueError("private mode: OLLAMA_MODEL is a cloud model, which runs on the servers of Ollama")
         # the database driver is native code that the guard in private_mode.py cannot see
         hosts = _database_hosts(self.DATABASE_URL)
-        if os.environ.get("PGHOSTADDR") or not hosts or not all(map(is_local, hosts)):
+        if os.environ.get("PGHOSTADDR") or os.environ.get("PGSERVICE") or not hosts or not all(map(is_local, hosts)):
             raise ValueError("private mode: DATABASE_URL must name a database on this computer")
         if on := [name for name in TRACING if os.environ.get(name, "").lower() not in {"", "0", "false"}]:
             raise ValueError(f"private mode: remove {', '.join(on)}; tracing sends data to LangSmith")

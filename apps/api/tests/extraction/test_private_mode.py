@@ -202,7 +202,7 @@ def test_a_docker_service_is_reached_only_at_its_own_private_address():
 # --- settings that refuse to start ---
 
 def private(monkeypatch, **values):
-    for name in (*TRACING, "PGHOSTADDR"):
+    for name in (*TRACING, "PGHOSTADDR", "PGSERVICE"):
         monkeypatch.delenv(name, raising=False)
     return lambda: Settings(_env_file=None, **{"EXTRACTION_PROVIDER": "ollama", "DATABASE_URL": LOCAL_DB, **values})
 
@@ -237,12 +237,13 @@ def test_cloud_models_are_refused(model, monkeypatch):
 def test_a_database_somewhere_else_is_refused_without_showing_the_password(url, monkeypatch):
     with pytest.raises(ValidationError, match="DATABASE_URL") as error:
         private(monkeypatch, DATABASE_URL=url)()
-    assert "db-password" not in str(error.value)
+    assert "db-password" not in str(error.value) and "input_value" not in str(error.value)
 
 
-def test_a_database_address_from_the_environment_is_refused(monkeypatch):
+@pytest.mark.parametrize("name", ["PGHOSTADDR", "PGSERVICE"])
+def test_a_database_address_from_the_environment_is_refused(name, monkeypatch):
     make = private(monkeypatch)
-    monkeypatch.setenv("PGHOSTADDR", "93.184.216.34")
+    monkeypatch.setenv(name, "93.184.216.34")
     with pytest.raises(ValidationError, match="DATABASE_URL"):
         make()
 

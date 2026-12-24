@@ -27,3 +27,13 @@ One line each. Newest at the bottom. "Owner" means the owner's written instructi
 - D23 A file must start with the PDF, PNG or JPG signature at byte 0 and open completely. PDFs with other bytes before the header are refused, because such a file can be two formats at once.
 - D24 `STORAGE_DIR` (default `storage/`, git-ignored) must be the same folder for the API and the worker. Compose mounts one volume in both.
 - D25 The web app sends `/api/*` to the API as a `fallback` rewrite, so its own NextAuth routes keep working until Task 7. `proxyClientMaxBodySize` is 61 MB: with the Next default of 10 MB a larger upload hung for 30 s and failed (seen in a real run).
+- D26 A checked value has one fixed form (amount `12500.75`, packages `480 CTNS`, date `2026-06-12`, container `MRKU1234567`) or is null. The model's own answer stays in `fields.raw`, a cut-off seal number in `fields.note`.
+- D27 The ISO 6346 check digit of a container number is not used: all five numbers in the two fictional sets have a wrong one, so it would send every demo batch to review for no reason.
+- D28 An ID, voyage number or port on a typed page passes only when its own label is printed beside or above it. Another label gives `other_number`, no known label gives `label_not_found`. On the dev set this costs no right v2 answer and catches the "Booking No." mistakes.
+- D29 A date such as 08/01/2022 goes to a person (`ambiguous_date`), because it can be January or August. Incoterms must start with a known code.
+- D30 Models are asked page by page. Each value then has a page and a long file fits a small context. Two pages with different values give `pages_disagree`.
+- D31 In private mode the only accepted addresses are this computer and the Docker names `db`, `ollama`, `simulator` and `host.docker.internal`. Another computer in the same network counts as outside. The database address is checked too, because the guard cannot see its driver.
+- D32 Before a document is sent, the Ollama provider asks `/api/show` and stops when the model has a `remote_host` or `remote_model`: a cloud model can have any local name.
+- D33 On Windows, asyncio connects without a Python audit event, and `socket.connect` with a name asks DNS before the event. The private mode guard therefore also wraps those functions.
+- D34 A provider failure (timeout, HTTP error, bad JSON) is a reason in the fields, and the job is not tried again. A crash in our own code is tried again, and after five times the batch goes to review with `extraction_failed`.
+- D35 Default local model: `granite4:3b` (2.1 GB on ollama.com, Apache 2.0). Its page does not list Indonesian. It has not been tried here.

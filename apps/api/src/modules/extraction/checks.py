@@ -8,6 +8,7 @@ import math
 import re
 from dataclasses import replace
 from datetime import date
+from functools import lru_cache
 from typing import Any
 
 from .numbers import NUMBER, parse_number
@@ -192,6 +193,7 @@ def _date(text: str) -> str:
 
 # --- the text layer ---
 
+@lru_cache(20_000)  # the same words are compared for every field
 def _letters(text: str) -> str:
     return re.sub(r"[\W_]+", "", text).upper()
 
