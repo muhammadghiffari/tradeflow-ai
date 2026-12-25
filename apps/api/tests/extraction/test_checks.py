@@ -1,5 +1,6 @@
 import json
 import re
+from dataclasses import replace
 from unittest.mock import patch
 
 import pymupdf
@@ -7,8 +8,9 @@ import pytest
 
 from src.config import REPO
 from src.modules.extraction import pages as pages_module
-from src.modules.extraction.checks import check_document
+from src.modules.extraction.checks import check_document, check_extraction
 from src.modules.extraction.pages import Page, read_pages
+from src.modules.extraction.providers.base import _merge
 from src.modules.extraction.schema import KEYS
 
 from .dev_set import dev_documents, finetune, saved_answers
@@ -32,11 +34,16 @@ def typed(*lines, tmp_path=None):
     return read_pages(path)
 
 
+BESIDE = {"total_packages": "Total Pkgs", "gross_weight": "Gross Weight", "fob_value": "FOB Value", "freight_value": "Freight",
+          "bl_date": "Date of Issue", "incoterms": "Incoterm"}
+
+
 def on_paper(key, printed, tmp_path, answer=None, doc_type="bill_of_lading"):
     """The checked field when the document shows `printed` and the model answers `answer`."""
     answer = printed if answer is None else answer
     printed = printed if isinstance(printed, list) else [printed]
-    pages = typed(*[(200, 100 + 20 * i, text) for i, text in enumerate(printed)], tmp_path=tmp_path)
+    label = [(40, 80 + 20 * len(printed), BESIDE[key])] if key in BESIDE else []
+    pages = typed(*label, *[(200, 100 + 20 * i, text) for i, text in enumerate(printed)], tmp_path=tmp_path)
     return check_document(doc_type, {key: answer}, pages)[key]
 
 
@@ -199,12 +206,162 @@ def test_everything_read_from_a_picture_goes_to_a_person():
     assert (fields["bl_number"].reason, fields["vessel_name"].reason) == ("read_from_image", "missing")
 
 
-def test_mixed_pages_trust_only_what_a_text_page_shows(tmp_path):
-    pages = [*typed((40, 100, "B/L No. MAEU-1"), tmp_path=tmp_path), Page(2, "", b"", "image")]
-    fields = check_document("bill_of_lading", {"bl_number": "MAEU-1", "vessel_name": "EVER GIVEN"}, pages)
+SCAN = Page(2, "", b"", "image")
 
-    assert (fields["bl_number"].reason, fields["bl_number"].source, fields["bl_number"].page) == (None, "text_layer", 1)
-    assert (fields["vessel_name"].reason, fields["vessel_name"].source) == ("read_from_image", "image")
+
+@pytest.mark.parametrize("read_on,reason", [(1, None), (2, "read_from_image"), (None, "read_from_image")])
+def test_in_a_mixed_document_only_a_value_read_on_a_typed_page_can_pass(read_on, reason, tmp_path):
+    """The same text is on typed page 1 every time; what counts is the page that the model read."""
+    pages = [*typed((40, 100, "Total Pkgs"), (150, 100, "480 CTNS"), tmp_path=tmp_path), SCAN]
+    field = check_document("packing_list", {"total_packages": "480 CTNS"}, pages, {"total_packages": read_on})["total_packages"]
+
+    assert (field.value, field.reason) == ("480 CTNS", reason)
+    assert (field.source, field.page) == (("text_layer", 1) if reason is None else ("image", read_on))
+
+
+def test_a_list_joined_over_a_typed_and_a_scanned_page_goes_to_a_person(tmp_path):
+    pages = [*typed((40, 100, "Container"), (150, 100, "MRKU1234567"), tmp_path=tmp_path), SCAN]
+    answers = [(1, {"container_numbers": ["MRKU1234567"]}), (2, {"container_numbers": ["MRKU1234567"]})]
+    merged = _merge("packing_list", answers, None, {2})
+
+    assert check_extraction("packing_list", merged.fields, pages)["container_numbers"].reason == "read_from_image"
+
+
+def test_a_page_that_no_one_read_makes_every_field_uncertain(tmp_path):
+    pages = [*typed((40, 100, "Container"), (150, 100, "MRKU1234567"), (40, 120, "Packages"), (150, 120, "480 CTNS"),
+                    tmp_path=tmp_path), SCAN]
+    answer = {"total_packages": "480 CTNS", "container_numbers": ["MRKU1234567"]}
+    fields = check_extraction("packing_list", _merge("packing_list", [(1, answer)], "no_text_layer", {2}).fields, pages)
+
+    assert {f.status for f in fields.values()} == {"needs_check"}
+    assert (fields["total_packages"].value, fields["total_packages"].reason) == ("480 CTNS", "page_not_read")
+    assert fields["container_numbers"].reason == "page_not_read"
+
+
+def test_containers_may_be_spread_over_typed_pages(tmp_path):
+    first, second = (typed((40, 100, "Container"), (150, 100, number), tmp_path=tmp_path)[0]
+                     for number in ("MRKU1234567", "MRKU2345678"))
+    pages = [first, replace(second, number=2)]
+    field = check_document("packing_list", {"container_numbers": ["MRKU1234567", "MRKU2345678"]}, pages)["container_numbers"]
+
+    assert (field.reason, field.page) == (None, 1)
+
+
+# --- the label says what a value is ---
+
+PACKING = [("Net Weight", "11,800.00 KGS"), ("Gross Weight", "12,500.75 KGS"), ("Volume", "25.50 CBM"), ("Item 1", "480 CTNS"),
+           ("Item 2", "500 CTNS"), ("TOTAL", "980 CTNS"), ("Container", "MRKU1234567"), ("B/L No.", "MEDU7654321"),
+           ("Tare", "3,900.00 KGS"), ("Page", "1"), ("Shipper", "PT SATU"), ("Consignee", "PT DUA")]
+INVOICE = [("Seller", "PT SATU"), ("Buyer", "PT DUA"), ("FOB Value", "EUR 10,000.00"), ("CIF Value", "EUR 12,500.00"),
+           ("Freight", "USD 500.00"), ("Insurance", "EUR 20.00"), ("Terms", "CIF JAKARTA"), ("Invoice Date", "12-JUN-2026"),
+           ("Payment due", "30-JUL-2026"), ("Phone", "021 5551234"), ("HS Code", "8480.79.00"),
+           ("Proforma Invoice No.", "PF-77"), ("Invoice No.", "CI-1")]
+LADING = [("No. of Original B/L", "3"), ("B/L Date", "12-JUN-2026"), ("B/L No.", "NVL-8020676")]
+
+
+def on_form(form, doc_type, key, answer, tmp_path):
+    lines = [(x, 100 + 20 * i, text) for i, line in enumerate(form) for x, text in zip((40, 200), line, strict=True)]
+    return check_document(doc_type, {key: answer}, typed(*lines, tmp_path=tmp_path))[key]
+
+
+@pytest.mark.parametrize("form,doc_type,key,right,wrong", [
+    (PACKING, "packing_list", "gross_weight", "12,500.75 KGS",
+     ["11,800.00 KGS", "3,900.00 KGS", "25.50", "25.50 KGS", "1"]),
+    (PACKING, "packing_list", "net_weight", "11,800.00 KGS", ["12,500.75 KGS", "3,900.00 KGS"]),
+    (PACKING, "packing_list", "total_packages", "980 CTNS", ["480 CTNS", "500 CTNS"]),
+    (PACKING, "packing_list", "container_numbers", ["MRKU1234567"], [["MEDU7654321"]]),
+    (PACKING, "packing_list", "exporter_name", "PT SATU", ["PT DUA"]),
+    (PACKING, "packing_list", "importer_name", "PT DUA", ["PT SATU"]),
+    (INVOICE, "invoice", "fob_value", "10,000.00", ["12,500.00", "500.00"]),
+    (INVOICE, "invoice", "cif_value", "EUR 12,500.00", ["USD 12,500.00", "EUR 10,000.00"]),
+    (INVOICE, "invoice", "freight_value", "USD 500.00", ["20.00", "EUR 500.00"]),
+    (INVOICE, "invoice", "insurance_value", "20.00", ["500.00"]),
+    (INVOICE, "invoice", "incoterms", "CIF JAKARTA", ["FOB"]),
+    (INVOICE, "invoice", "document_date", "12-JUN-2026", ["30-JUL-2026"]),
+    (INVOICE, "invoice", "hs_codes", ["8480.79.00"], [["021 5551234"]]),
+    (INVOICE, "invoice", "invoice_number", "CI-1", ["12-JUN-2026", "PF-77"]),
+    (INVOICE, "invoice", "currency", None, ["USD", "EUR"]),
+    (LADING, "bill_of_lading", "bl_number", "NVL-8020676", ["3", "12-JUN-2026"]),
+], ids=lambda value: value if isinstance(value, str) else "")
+def test_a_value_printed_for_something_else_goes_to_a_person(form, doc_type, key, right, wrong, tmp_path):
+    if right:
+        assert on_form(form, doc_type, key, right, tmp_path).reason is None
+    passed = [answer for answer in wrong if on_form(form, doc_type, key, answer, tmp_path).status == "ok"]
+    assert passed == []
+
+
+def test_the_currency_label_decides_between_two_printed_currencies(tmp_path):
+    form = [("Currency", "EUR"), ("Freight", "USD 500.00")]
+    assert [on_form(form, "invoice", "currency", answer, tmp_path).reason for answer in ("EUR", "USD")] == [
+        None, "other_currency"]
+    assert on_form([("Freight", "US$ 500.00")], "invoice", "freight_value", "USD 500.00", tmp_path).reason is None
+
+
+def table(tmp_path, *rows):
+    xs = (40, 200, 300, 400)
+    return typed(*[(x, 100 + 20 * i, text) for i, row in enumerate(rows) for x, text in zip(xs, row, strict=True) if text],
+                 tmp_path=tmp_path)
+
+
+def test_a_column_total_passes_and_a_line_item_does_not(tmp_path):
+    header = ("Container", "Pkgs", "Net Wt (KG)", "Gross Wt (KG)")
+    items = [("MRKU1234567", "480 CTNS", "100.5", "200.5"), ("MRKU2345678", "500 CTNS", "110.5", "210.5")]
+    whole = table(tmp_path, header, *items, ("TOTAL (2 CNTRS)", "980 CTNS", "211.0", "411.0"))
+    no_total = table(tmp_path, header, *items)
+
+    def reasons(pages, *answers):
+        keys = ("total_packages", "net_weight", "gross_weight")
+        fields = check_document("packing_list", dict(zip(keys, answers, strict=True)), pages)
+        return [fields[key].reason for key in keys]
+
+    assert reasons(whole, "980 CTNS", "211.0", "411.0") == [None] * 3
+    assert reasons(whole, "980 CTNS", "411.0", "211.0") == [None, "other_number", "other_number"]
+    assert reasons(whole, "480 CTNS", "100.5", "210.5") == ["not_the_total"] * 3
+    assert reasons(no_total, "480 CTNS", "100.5", "210.5") == ["not_the_total"] * 3
+
+
+def test_a_label_right_above_its_total(tmp_path):
+    pages = typed((40, 100, "Gross Weight"), (40, 111, "12,500.5 KGS"), (200, 100, "Net Weight"), (200, 111, "11,000.5 KGS"),
+                  tmp_path=tmp_path)
+    right = check_document("packing_list", {"gross_weight": "12,500.5", "net_weight": "11,000.5"}, pages)
+    swapped = check_document("packing_list", {"gross_weight": "11,000.5", "net_weight": "12,500.5"}, pages)
+    assert [fields[key].reason for fields in (right, swapped) for key in ("gross_weight", "net_weight")] == [
+        None, None, "other_number", "other_number"]
+
+
+def test_a_package_count_beside_a_larger_or_a_total_count_goes_to_a_person(tmp_path):
+    for other in (("Pallet 2", "500 CTNS"), ("TOTAL", "980")):
+        field = on_form([("Packages", "480 CTNS"), other], "packing_list", "total_packages", "480 CTNS", tmp_path)
+        assert field.reason == "not_the_total", other
+    fine = [("Packages", "480 CTNS"), ("TOTAL GROSS WEIGHT", "12,500 KGS")]
+    assert on_form(fine, "packing_list", "total_packages", "480 CTNS", tmp_path).reason is None
+
+
+@pytest.mark.parametrize("label,printed,answers", [
+    ("Gross Weight", "25.5MT", ["25.5", "25.5 KGS"]), ("Gross Weight", "25.5 M.TONS", ["25.5", "25.5 KGS"]),
+    ("Gross Weight", "25.5 MTON", ["25.5", "25.5 KGS"]), ("Gross Weight", "25.5 T", ["25.5", "25.5 KGS"]),
+    ("Gross Weight", "56,000 CWT", ["56,000", "56,000 KGS"]), ("G.W.(LBS)", "35,825.50", ["35,825.50", "35,825.50 KGS"]),
+    ("GROSS WT/LBS", "35,825.50", ["35,825.50", "35,825.50 KGS"]), ("GROSS WEIGHT(LB)", "35,825.50", ["35,825.50"]),
+    ("Gross Weight", "35,825.50", ["35,825.50 KGS"]),  # the model made the unit up
+])
+def test_a_weight_in_another_unit_is_never_taken_as_kilograms(label, printed, answers, tmp_path):
+    for answer in answers:
+        field = on_form([(label, printed)], "bill_of_lading", "gross_weight", answer, tmp_path)
+        assert (field.value, field.reason) == (None, "weight_unit"), answer
+
+
+@pytest.mark.parametrize("printed", ["TGHU7654321", "TGHU 7654321", "TGHU 765432-1", "TGHU-765432 1", "TGHU7654321/SL001234"])
+def test_a_printed_container_that_is_not_in_the_answer_is_reported(printed, tmp_path):
+    form = [("Container", "MRKU1234567"), ("", printed)]
+    field = on_form(form, "packing_list", "container_numbers", ["MRKU1234567"], tmp_path)
+    both = on_form(form, "packing_list", "container_numbers", ["MRKU1234567", "TGHU7654321"], tmp_path)
+
+    assert (field.value, field.reason, both.reason) == (["MRKU1234567"], "container_missing", None)
+
+
+def test_a_bl_number_or_a_seal_is_not_a_missing_container(tmp_path):
+    form = [("Container", "MRKU1234567"), ("B/L No.", "MEDU7654321"), ("", "SEAL 1234567")]
+    assert on_form(form, "packing_list", "container_numbers", ["MRKU1234567"], tmp_path).reason is None
 
 
 # --- hostile answers ---
@@ -278,8 +435,8 @@ def test_no_wrong_answer_of_v2_passes_on_a_typed_page(judged):
     passed = {name: [(image, key, raw) for n, image, key, raw, verdict, field in judged
                      if n == name and verdict != "right" and field.status == "ok"] for name in ("base-dev", "v2-dev")}
     assert passed["v2-dev"] == []  # all 18 mistakes are flagged
-    # What code cannot see: another printed amount, a name with its address, two swapped ports without a label.
-    assert len(passed["base-dev"]) == 6
+    # What code cannot see: a name with its address, and the only net weight of a document that prints no net total.
+    assert [key for _, key, _ in passed["base-dev"]] == ["importer_name", "net_weight"]
 
 
 def test_right_answers_mostly_pass_so_the_flags_mean_something(judged):

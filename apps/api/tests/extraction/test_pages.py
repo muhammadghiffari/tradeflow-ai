@@ -89,3 +89,53 @@ def test_a_huge_page_is_drawn_small(tmp_path):
         [page] = read_pages(save(doc, tmp_path))
     with Image.open(io.BytesIO(page.image)) as image:
         assert image.size == (LONGEST_EDGE, LONGEST_EDGE)
+
+
+def white(page):
+    page.insert_text((150, 100), "9,999.00 KGS", color=(1, 1, 1), fontsize=9)
+
+
+def nearly_white(page):
+    page.insert_text((150, 100), "9,999.00 KGS", color=(.95, .95, .95), fontsize=9)
+
+
+def transparent(page):
+    page.insert_text((150, 100), "9,999.00 KGS", fill_opacity=0, fontsize=9)
+
+
+def tiny(page):
+    page.insert_text((150, 100), "9,999.00 KGS", fontsize=2)
+
+
+def under_a_white_box(page):
+    page.insert_text((150, 100), "9,999.00 KGS", fontsize=9)
+    page.draw_rect((140, 85, 300, 110), color=(1, 1, 1), fill=(1, 1, 1))
+
+
+def under_a_small_picture(page):
+    page.insert_text((150, 100), "9,999.00 KGS", fontsize=9)
+    page.insert_image((140, 85, 300, 110), stream=scan(), keep_proportion=False)
+
+
+def visible(page):
+    page.insert_text((150, 100), "9,999.00 KGS", fontsize=9)
+
+
+def small_and_grey(page):
+    page.insert_text((150, 100), "9,999.00 KGS", fontsize=5, color=(.5, .5, .5))
+
+
+@pytest.mark.parametrize("rotation", [0, 90])
+@pytest.mark.parametrize("draw", [white, nearly_white, transparent, tiny, under_a_white_box, under_a_small_picture, visible,
+                                  small_and_grey])
+def test_text_that_nobody_can_see_is_not_printed(draw, rotation, tmp_path):
+    with pymupdf.open() as doc:
+        page = doc.new_page()
+        page.insert_text((40, 700), TEXT, fontsize=8)
+        page.insert_text((40, 100), "Gross Weight", fontsize=9)
+        draw(page)
+        page.set_rotation(rotation)
+        [read] = read_pages(save(doc, tmp_path))
+
+    shown = "9,999.00" in [word.text for word in read.words]
+    assert (read.kind, shown) == ("text", draw in (visible, small_and_grey))

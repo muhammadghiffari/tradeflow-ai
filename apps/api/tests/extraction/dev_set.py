@@ -25,7 +25,7 @@ class _Canvas:
 
     def __init__(self, _buffer, pagesize):
         self.doc, self.height = pymupdf.open(), pagesize[1]
-        self.page = self.doc.new_page(width=pagesize[0], height=pagesize[1])
+        self.shape = self.doc.new_page(width=pagesize[0], height=pagesize[1]).new_shape()  # written once, in save()
 
     def setFont(self, font, size):  # noqa: N802
         self.font, self.size = _FONTS[font], size
@@ -34,7 +34,7 @@ class _Canvas:
         return pymupdf.get_text_length(text, _FONTS[font], size)
 
     def drawString(self, x, y, text):  # noqa: N802
-        self.page.insert_text((x, self.height - y), text, fontname=self.font, fontsize=self.size)
+        self.shape.insert_text((x, self.height - y), text, fontname=self.font, fontsize=self.size)
 
     def drawRightString(self, x, y, text):  # noqa: N802
         self.drawString(x - pymupdf.get_text_length(text, self.font, self.size), y, text)
@@ -45,6 +45,7 @@ class _Canvas:
     line = setLineWidth = rect  # noqa: N815
 
     def save(self):
+        self.shape.commit()
         self.pdfs.append(self.doc.tobytes())
 
 

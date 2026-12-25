@@ -15,7 +15,7 @@ from pathlib import Path
 
 from ... import private_mode
 from ...config import REPO, settings
-from .checks import check_document
+from .checks import check_extraction
 from .pages import read_pages
 from .providers import provider_for
 from .schema import KEYS
@@ -36,7 +36,7 @@ def main(args: list[str]) -> None:
     extraction = asyncio.run(provider_for(doc_type, sha256).extract(pages))
     seconds = round(time.perf_counter() - started, 1)
 
-    checked = check_document(doc_type, {key: field.value for key, field in extraction.fields.items()}, pages)
+    checked = check_extraction(doc_type, extraction.fields, pages)
     now = datetime.now().astimezone()
     result = {
         "at": now.isoformat(timespec="seconds"), "model": settings.OLLAMA_MODEL, "file": path.name, "sha256": sha256,

@@ -12,8 +12,12 @@ x-backend: &backend
     # Ollama runs on this computer, outside Docker
     OLLAMA_BASE_URL: http://host.docker.internal:11434
     OLLAMA_MODEL: ${OLLAMA_MODEL:-granite4:3b}
+    OLLAMA_VISION: ${OLLAMA_VISION:-false}
+    EXTRACTION_TIMEOUT: ${EXTRACTION_TIMEOUT:-300}
     GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
     OLMOCR_BASE_URL: ${OLMOCR_BASE_URL:-}
+    OLMOCR_MODEL: ${OLMOCR_MODEL:-allenai/olmOCR-2-7B-1025}
     OLMOCR_TYPED_MODEL: ${OLMOCR_TYPED_MODEL:-}
   extra_hosts:
     - "host.docker.internal:host-gateway"

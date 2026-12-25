@@ -5,7 +5,7 @@ import time
 import pytest
 from pydantic import SecretStr
 
-from src.config import settings
+from src.config import REPO, Settings, settings
 from src.modules.extraction.pages import Page
 from src.modules.extraction.providers import gemini, provider_for
 from src.modules.extraction.schema import KEYS, prompt
@@ -158,3 +158,9 @@ def test_gemini_keeps_the_key_out_of_the_address(use, monkeypatch):
 
 def test_stub_knows_only_its_own_files():
     assert reasons(extract(TEXT)) == {"stub_unknown_document"}
+
+
+def test_docker_passes_every_extraction_setting_on():
+    names = [name for name in Settings.model_fields if name.startswith(("EXTRACTION_", "OLLAMA_", "GEMINI_", "OLMOCR_"))]
+    compose = (REPO / "docker-compose.yml").read_text(encoding="utf-8")
+    assert len(names) == 10 and [name for name in names if f"    {name}: " not in compose] == []

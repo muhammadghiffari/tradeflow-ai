@@ -5,19 +5,24 @@ import json
 import os
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
+from src import private_mode
 from src.config import REPO, TRACING, Settings
 from src.modules.extraction.providers.stub import RECORDED
 
 from .fake_server import fake_server, ollama
+from .test_flow import HAPPY, fixture_set
 
 API = REPO / "apps/api"
 LOCAL_DB = "postgresql+psycopg://postgres:db-password@127.0.0.1/x"
+# 192.0.2.1 is reserved for examples: when a guard is broken, a failing test still reaches nobody
 PROXIES = dict.fromkeys(["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"],
-                        "http://93.184.216.34:3128")
+                        "http://192.0.2.1:3128")
 
 
 def run(args, env, code=None):
@@ -37,13 +42,31 @@ def reads_the_text(body):
     return "{}"
 
 
-def flow(mode, tmp_path, database):
+def try_local(folder):
+    pdf = REPO / "eval/integration_fixtures/CIPL_HappyPath_CDP_01/BL_MAEU-CT-08842.pdf"
+    with fake_server(ollama(reads_the_text)) as server:
+        return run(["-m", "src.modules.extraction.try_local", str(pdf), "bill_of_lading", str(folder)],
+                   {"DATABASE_URL": LOCAL_DB, "OLLAMA_BASE_URL": server.url, **PROXIES})
+
+
+@pytest.fixture(scope="module", autouse=True)
+def side_by_side(tmp_path_factory):
+    """The programs that need no database run while the first tests wait for theirs; that saves 7 seconds."""
+    with ThreadPoolExecutor(1) as pool:
+        folder = tmp_path_factory.mktemp("try_local")
+        yield {"folder": folder, "try_local": pool.submit(try_local, folder),
+               "guard": pool.submit(run, ["-"], {"DATABASE_URL": LOCAL_DB}, GUARD),
+               "docker": pool.submit(run, ["-"], {"DATABASE_URL": LOCAL_DB}, DOCKER)}
+
+
+def private_process(mode, storage, database):
+    """(report, outside attempts, requests to the fake Ollama, log) of private_flow.py"""
     with fake_server(ollama(reads_the_text)) as server:
         result = run(["-m", "tests.extraction.private_flow", mode], {
-            "DATABASE_URL": database, "OLLAMA_BASE_URL": server.url, "STORAGE_DIR": str(tmp_path), **PROXIES})
+            "DATABASE_URL": database, "OLLAMA_BASE_URL": server.url, "STORAGE_DIR": str(storage), **PROXIES})
     assert result.returncode == 0, result.stderr
     report = json.loads(result.stdout.splitlines()[-1])
-    outside = [attempt for attempt in report["attempts"] if attempt[0] != "spy" and not loopback(attempt[1])]
+    outside = [attempt for attempt in report["attempts"] if not loopback(attempt[1])]
     return report, outside, server.requests, result.stderr
 
 
@@ -51,16 +74,13 @@ def loopback(host):
     return host in ("localhost", "None") or ipaddress.ip_address(host).is_loopback
 
 
-@pytest.fixture
-def clean(db, database):
-    return database
-
-
-def test_the_whole_flow_stays_on_this_computer(clean, tmp_path):
+def test_the_whole_flow_stays_on_this_computer(db, database, tmp_path):
     """Also with a proxy in every environment variable: a client that obeyed them would fail here."""
-    report, outside, requests, _ = flow("normal", tmp_path, clean)
+    report, outside, requests, _ = private_process("flow", tmp_path, database)
 
     assert outside == []
+    assert report["spy"] == ["OutsideConnection"]  # the API has the guard before the worker starts
+    assert ["connect", "192.0.2.1"] in report["spy_attempts"]  # the recorder sees outside attempts
     assert report["status"] == "needs_review"
     assert {field["status"] for field in report["fields"]} == {"ok"} and len(report["fields"]) == 33
     chats = [body for path, body, _ in requests if path == "/api/chat"]
@@ -69,16 +89,19 @@ def test_the_whole_flow_stays_on_this_computer(clean, tmp_path):
     assert any(attempt[0] != "socket.getaddrinfo" for attempt in report["attempts"])  # the recorder sees connections
 
 
-def test_a_leak_would_be_noticed_and_is_stopped(clean, tmp_path):
-    """The same flow with a provider and a library thread that both try an outside address."""
-    report, outside, _, log = flow("leaky", tmp_path, clean)
+def test_the_worker_program_stops_a_leak(upload, database, storage):
+    """The worker alone, in its own process, with a provider and a library thread that both try an outside address."""
+    client, batch = upload(fixture_set("CIPL_HappyPath_CDP_01", HAPPY))
 
-    assert {host for _, host in outside} == {"93.184.216.34"}  # so the test above can fail
-    assert "private mode refused a connection to '93.184.216.34'" in log
-    assert report["status"] == "needs_review"
-    assert {field["reason"] for field in report["fields"]} == {"provider_error"}
-    assert ["spy", "OutsideConnection"] in report["attempts"]
-    assert any(attempt == ["connect", "93.184.216.34"] for attempt in outside)
+    report, outside, requests, log = private_process("worker", storage, database)
+
+    assert "private mode refused a connection to '192.0.2.1'" in log
+    assert set(report["spy"]) == {"OutsideConnection"}
+    # nothing got past the guard to the operating system; "looking up" a plain address asks nobody
+    assert {event for event, _ in outside} <= {"socket.getaddrinfo"}
+    assert [path for path, *_ in requests if path == "/api/chat"] == []
+    assert client.get(batch).json()["status"] == "needs_review"
+    assert {field["reason"] for field in client.get(batch + "/fields").json()} == {"provider_error"}
 
 
 GUARD = """
@@ -139,6 +162,7 @@ for host in ["example.com", "localhost.evil.com", "127.0.0.1.nip.io", b"example.
 tried("gethostbyname", lambda: socket.gethostbyname("example.com"))
 tried("gethostbyname_ex", lambda: socket.gethostbyname_ex("example.com"))
 tried("getnameinfo", lambda: socket.getnameinfo(("93.184.216.34", 80), 0))
+tried("gethostbyaddr", lambda: socket.gethostbyaddr("192.0.2.1"))
 tried("udp", lambda: udp("93.184.216.34"))
 tried("asyncio", lambda: asyncio.run(stream("93.184.216.34")))
 tried("asyncio name", lambda: asyncio.run(stream("example.com")))
@@ -146,7 +170,7 @@ tried("asyncio udp connected", lambda: asyncio.run(datagram(True)))
 tried("connect_ex", lambda: socket.socket().connect_ex(("no-such-name.invalid", 80)))
 tried("asyncio udp", lambda: asyncio.run(datagram(False)))
 assert passed == [], passed
-assert len(refused) == len(OUT) + len(OUT6) + 14
+assert len(refused) == len(OUT) + len(OUT6) + 15
 
 with socket.create_server(("127.0.0.1", 0)) as server:   # and this computer still works
     port = server.getsockname()[1]
@@ -168,8 +192,8 @@ print("GUARDED")
 """
 
 
-def test_the_guard_refuses_every_way_out():
-    result = run(["-"], {"DATABASE_URL": LOCAL_DB}, GUARD)
+def test_the_guard_refuses_every_way_out(side_by_side):
+    result = side_by_side["guard"].result()
     assert "GUARDED" in result.stdout, result.stderr[-3000:]
 
 
@@ -194,8 +218,8 @@ print("GUARDED")
 """
 
 
-def test_a_docker_service_is_reached_only_at_its_own_private_address():
-    result = run(["-"], {"DATABASE_URL": LOCAL_DB}, DOCKER)
+def test_a_docker_service_is_reached_only_at_its_own_private_address(side_by_side):
+    result = side_by_side["docker"].result()
     assert "GUARDED" in result.stdout, result.stderr[-3000:]
 
 
@@ -207,12 +231,27 @@ def private(monkeypatch, **values):
     return lambda: Settings(_env_file=None, **{"EXTRACTION_PROVIDER": "ollama", "DATABASE_URL": LOCAL_DB, **values})
 
 
-@pytest.mark.parametrize("url", [
-    "http://127.0.0.1:11434", "http://localhost:11434", "http://[::1]:11434", "http://ollama:11434",
-    "http://host.docker.internal:11434"])
+@pytest.mark.parametrize("url", ["http://127.0.0.1:11434", "http://localhost:11434", "http://[::1]:11434"])
 def test_local_addresses_are_accepted(url, monkeypatch):
-    settings = private(monkeypatch, OLLAMA_BASE_URL=url, CEISA_BASE_URL="http://simulator:8006")()
-    assert settings.private and "simulator" in settings.service_hosts
+    settings = private(monkeypatch, OLLAMA_BASE_URL=url)()
+    assert settings.private and "127.0.0.1" in settings.service_hosts
+
+
+@pytest.mark.parametrize("name,url", [
+    ("OLLAMA_BASE_URL", "http://ollama:11434"), ("OLLAMA_BASE_URL", "http://host.docker.internal:11434"),
+    ("CEISA_BASE_URL", "http://simulator:8006"), ("DATABASE_URL", "postgresql+psycopg://u:db-password@db/x")])
+def test_docker_names_are_local_only_inside_a_container(name, url, monkeypatch):
+    """Without Docker the office network answers for such a name."""
+    make = private(monkeypatch, **{name: url})
+    monkeypatch.setattr(private_mode, "IN_CONTAINER", False)
+    with pytest.raises(ValidationError, match=name):
+        make()
+    monkeypatch.setattr(private_mode, "IN_CONTAINER", True)
+    assert len(make().service_hosts) == 2
+
+
+def test_a_container_is_recognised_by_its_marker_file():
+    assert Path("/.dockerenv").exists() == private_mode.IN_CONTAINER
 
 
 @pytest.mark.parametrize("name", ["OLLAMA_BASE_URL", "CEISA_BASE_URL"])
@@ -233,7 +272,10 @@ def test_cloud_models_are_refused(model, monkeypatch):
 
 @pytest.mark.parametrize("url", [
     "postgresql+psycopg://u:db-password@db.example.com/x", "postgresql+psycopg://u:db-password@127.0.0.1/x?hostaddr=93.184.216.34",
-    "postgresql+psycopg:///x?host=127.0.0.1,evil.com", "postgresql+psycopg:///x", "postgresql+psycopg://127.0.0.1/x?service=cloud"])
+    "postgresql+psycopg:///x?host=127.0.0.1,evil.com", "postgresql+psycopg:///x", "postgresql+psycopg://127.0.0.1/x?service=cloud",
+    "postgresql+psycopg://u@/x?host=db.evil.example&host=127.0.0.1", "postgresql+psycopg://127.0.0.1/x?host=127.0.0.1",
+    "postgresql+psycopg://u@/x?hostaddr=8.8.8.8&hostaddr=127.0.0.1&host=127.0.0.1", "postgresql+psycopg://evil.com,127.0.0.1/x",
+    "postgresql+psycopg://127.0.0.1%2Cevil.com/x"])
 def test_a_database_somewhere_else_is_refused_without_showing_the_password(url, monkeypatch):
     with pytest.raises(ValidationError, match="DATABASE_URL") as error:
         private(monkeypatch, DATABASE_URL=url)()
@@ -265,13 +307,10 @@ def test_other_providers_are_not_limited_but_need_their_settings(monkeypatch):
             private(monkeypatch, EXTRACTION_PROVIDER=provider)()
 
 
-def test_try_local_saves_the_answer_and_the_time(tmp_path):
-    pdf = REPO / "eval/integration_fixtures/CIPL_HappyPath_CDP_01/BL_MAEU-CT-08842.pdf"
-    with fake_server(ollama(reads_the_text)) as server:
-        result = run(["-m", "src.modules.extraction.try_local", str(pdf), "bill_of_lading", str(tmp_path)],
-                     {"DATABASE_URL": LOCAL_DB, "OLLAMA_BASE_URL": server.url, **PROXIES})
+def test_try_local_saves_the_answer_and_the_time(side_by_side):
+    result = side_by_side["try_local"].result()
     assert "11 of 11 fields ok" in result.stdout, result.stderr
-    [file] = tmp_path.glob("ollama-*.json")
+    [file] = side_by_side["folder"].glob("ollama-*.json")
     saved = json.loads(file.read_text(encoding="utf-8"))
     assert (saved["model"], saved["fields"]["bl_number"]["value"]) == ("granite4:3b", "MAEU-CT-08842")
     assert saved["seconds"] >= 0 and saved["pages"] == ["text"]

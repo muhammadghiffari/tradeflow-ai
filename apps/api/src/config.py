@@ -5,7 +5,6 @@ from pathlib import Path
 from typing import Literal, Self
 
 import httpx
-from psycopg.conninfo import conninfo_to_dict
 from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import make_url
@@ -79,13 +78,12 @@ def _host(url: str) -> str:
 
 
 def _database_hosts(url: str) -> set[str]:
-    """Every host the driver may use, also from ?host= and ?hostaddr=. Empty when it is not stated plainly."""
-    parts = conninfo_to_dict(make_url(url).set(drivername="postgresql").render_as_string(hide_password=False))
-    if parts.get("service"):
+    """The one host of the database. Empty when it is not stated plainly: ?host=, ?hostaddr= and ?service= can name
+    other or more hosts, and the driver tries them all."""
+    parsed = make_url(url)
+    if not parsed.host or {"host", "hostaddr", "service"} & set(parsed.query):
         return set()
-    hosts = {host for name in ("host", "hostaddr") for host in str(parts.get(name) or "").split(",")
-             if parts.get(name)}
-    return {"localhost" if host.startswith("/") else host for host in hosts}  # a path is a Unix socket
+    return {parsed.host}
 
 
 settings = Settings()

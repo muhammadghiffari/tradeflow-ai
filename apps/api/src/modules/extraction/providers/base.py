@@ -73,7 +73,7 @@ class ModelProvider:
             # the type only: the text of an error may hold an address with a key, or document content
             log.warning("extraction provider failed: %s", type(error).__name__)
             return Extraction.failed(self.doc_type, "provider_error")
-        return _merge(self.doc_type, answers, unread)
+        return _merge(self.doc_type, answers, unread, {page.number for page in pages if page.kind == "image"})
 
     async def _answer(self, client: httpx.AsyncClient, page: Page) -> dict[str, Any]:
         if page.kind == "text" and len(page.text) > MAX_CHARACTERS:
@@ -110,7 +110,7 @@ def json_schema(doc_type: str) -> dict[str, Any]:
     }
 
 
-def _merge(doc_type: str, answers: list[tuple[int, dict[str, Any]]], unread: str | None) -> Extraction:
+def _merge(doc_type: str, answers: list[tuple[int, dict[str, Any]]], unread: str | None, pictures: set[int]) -> Extraction:
     fields = {}
     for key in KEYS[doc_type]:
         found = [(number, answer[key]) for number, answer in answers if answer.get(key) not in (None, "", [])]
@@ -121,7 +121,8 @@ def _merge(doc_type: str, answers: list[tuple[int, dict[str, Any]]], unread: str
         if key in LISTS and all(isinstance(other, list) for _, other in found):
             value = [item for _, other in found for item in other]
             reason = None
+            page = next((number for number, _ in found if number in pictures), page)  # one scanned page: all uncertain
         else:
             reason = "pages_disagree" if any(other != value for _, other in found) else None
-        fields[key] = FieldValue(value, page=page, reason=reason)
+        fields[key] = FieldValue(value, page=page, reason=reason or ("page_not_read" if unread else None))
     return Extraction(fields)

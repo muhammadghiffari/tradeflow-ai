@@ -15,10 +15,10 @@ from ...db import Base, session_scope
 from ..audit import service as audit
 from ..intake import service as intake
 from ..jobs import Job
-from .checks import check_document
+from .checks import check_extraction
 from .pages import read_pages
 from .providers import provider_for
-from .schema import KEYS
+from .schema import KEYS, FieldValue
 
 _JSON = JSONB(none_as_null=True)
 MAX_RAW = 2000  # characters of a strange answer that are kept
@@ -86,14 +86,13 @@ def check_batch(batch_id: uuid.UUID) -> None:
                 for row in session.scalars(select(Field).where(Field.batch_id == batch_id))}
     checked = {}
     for document in documents:
-        raw = {key: rows[document.id, key].raw for key in KEYS[document.doc_type]}
-        for key, field in check_document(document.doc_type, raw, read_pages(intake.file_of(document))).items():
+        answers = {}
+        for key in KEYS[document.doc_type]:
             row = rows[document.id, key]
+            answers[key] = FieldValue(row.raw, page=row.page, reason=row.reason)
+        for key, field in check_extraction(document.doc_type, answers, read_pages(intake.file_of(document))).items():
             checked[document.id, key] = {
-                "value": field.value, "page": field.page or row.page, "note": field.note, "source": field.source,
-                # why the provider gave nothing says more than `missing`
-                "reason": row.reason if row.reason and field.reason in (None, "missing") else field.reason,
-            }
+                "value": field.value, "page": field.page, "note": field.note, "source": field.source, "reason": field.reason}
     with session_scope() as session:
         batch = intake.lock_while_extracting(session, batch_id)
         if batch is not None:

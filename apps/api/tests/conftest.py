@@ -66,11 +66,15 @@ def database(make_database):
 def db(database):
     """Clean tables. Use src.db.session_scope() for as many real, separate connections as the test needs."""
     with app_db.session_scope() as session:
-        tables = session.scalars(text(
-            "SELECT string_agg(quote_ident(tablename), ', ') FROM pg_tables "
+        # DELETE takes 10 ms and TRUNCATE 150 ms, because that makes new files. `replica` skips the triggers that keep
+        # the audit log append-only, and the order of the foreign keys.
+        session.execute(text("SET LOCAL session_replication_role = replica"))
+        for table in session.scalars(text(
+            "SELECT quote_ident(tablename) FROM pg_tables "
             "WHERE schemaname = 'public' AND tablename NOT IN ('schema_migrations', 'checkpoint_migrations')"
-        )).one()
-        session.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+        )).all():
+            session.execute(text(f"DELETE FROM {table}"))  # noqa: S608
+        session.execute(text("SELECT setval(seqrelid, seqstart, false) FROM pg_sequence"))
 
 
 @pytest.fixture

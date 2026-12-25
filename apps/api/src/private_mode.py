@@ -11,12 +11,15 @@ import ipaddress
 import logging
 import socket
 import sys
+from pathlib import Path
 from typing import Any
 
 log = logging.getLogger(__name__)
 _installed = False
 
-# names that Docker gives to services on the same machine; any other name could be another computer
+# Names that Docker gives to services on the same machine; any other name could be another computer. Outside a container
+# these are ordinary names too, and the office network may answer for them.
+IN_CONTAINER = Path("/.dockerenv").exists()
 DOCKER_NAMES = {"db", "ollama", "simulator", "host.docker.internal"}
 
 
@@ -32,7 +35,7 @@ def is_loopback(host: str) -> bool:
 
 
 def is_local(host: str) -> bool:
-    return is_loopback(host) or host.lower() in DOCKER_NAMES
+    return is_loopback(host) or (IN_CONTAINER and host.lower() in DOCKER_NAMES)
 
 
 def _address(host: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
@@ -84,8 +87,10 @@ def install(names: set[str]) -> None:
     def hook(event: str, args: tuple) -> None:
         if event in {"socket.connect", "socket.sendto", "socket.sendmsg"}:
             check_target(args[1])
-        elif event in {"socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyaddr"}:
+        elif event in {"socket.getaddrinfo", "socket.gethostbyname"}:
             check_name(args[0])
+        elif event == "socket.gethostbyaddr":  # asks DNS for the name of an address
+            check_target((args[0],))
         elif event == "socket.getnameinfo":
             check_target(args[0])
 

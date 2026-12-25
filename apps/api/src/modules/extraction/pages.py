@@ -28,7 +28,7 @@ class Page:
     text: str
     image: bytes | None  # JPEG in the size the olmOCR models were trained on
     kind: Literal["text", "image"]
-    words: tuple[Word, ...] = ()  # as the reader sees them: page rotation is applied
+    words: tuple[Word, ...] = ()  # what a reader sees: page rotation is applied, hidden text is left out
 
 
 def read_pages(path: Path) -> list[Page]:
@@ -43,13 +43,32 @@ def read_pages(path: Path) -> list[Page]:
 def _read(page: pymupdf.Page) -> Page:
     zoom = LONGEST_EDGE / max(page.rect.width, page.rect.height)  # not a fixed dpi: a page can be metres wide
     pixels = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
-    image = _jpeg(Image.frombytes("RGB", (pixels.width, pixels.height), pixels.samples))
+    picture = Image.frombytes("RGB", (pixels.width, pixels.height), pixels.samples)
+    image = _jpeg(picture)
     if _is_picture(page):
         return Page(page.number + 1, "", image, "image")
     words = tuple(Word(*word[:5]) for word in page.get_text("words"))
     if page.rotation:
         words = tuple(Word(*(pymupdf.Rect(word[:4]) * page.rotation_matrix), word.text) for word in words)
+    grey = picture.convert("L")
+    words = tuple(word for word in words if _is_visible(word, grey, zoom))
     return Page(page.number + 1, page.get_text("text", sort=True), image, "text", words)
+
+
+def _is_visible(word: Word, grey: Image.Image, zoom: float) -> bool:
+    """White, transparent, covered or tiny text is in the file, but no person can compare it with the paper.
+
+    shortcut: text under a picture or a note that has dark spots there still counts, upgrade to the paint order
+    (page.get_bboxlog) when such files turn up."""
+    sides = word.x1 - word.x0, word.y1 - word.y0  # of upright or of vertical text; one letter is always narrow
+    if (max(sides) if len(word.text) == 1 else min(sides)) < 4:  # letters of 3 points
+        return False
+    x0, y0 = max(0, int(word.x0 * zoom)), max(0, int(word.y0 * zoom))
+    x1, y1 = min(grey.width, int(word.x1 * zoom) + 1), min(grey.height, int(word.y1 * zoom) + 1)
+    if x1 <= x0 or y1 <= y0:
+        return False
+    darkest, lightest = grey.crop((x0, y0, x1, y1)).getextrema()
+    return lightest - darkest > 40
 
 
 def _is_picture(page: pymupdf.Page) -> bool:
