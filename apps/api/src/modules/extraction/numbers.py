@@ -52,15 +52,3 @@ def parse_number(text: str) -> ParsedNumber:
     else:
         whole = whole.replace(marks[0], "")
     return ParsedNumber(Decimal(f"{whole}.{fraction}"), False)
-
-
-def parse_field(field: str, text: str | None, ambiguous: set[str]) -> float | int | None:
-    """Value for an extracted field; adds the field to `ambiguous` when a person must check it."""
-    number = parse_number(text or "")
-    value = number.value
-    fractional_count = field == "total_packages" and value is not None and value % 1 != 0
-    if number.ambiguous or fractional_count:
-        ambiguous.add(field)
-    if value is None or fractional_count:
-        return None
-    return int(value) if field == "total_packages" else float(value)
