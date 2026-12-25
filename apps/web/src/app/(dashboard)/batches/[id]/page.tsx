@@ -7,6 +7,7 @@ import {
   DOC_TYPES,
   type Review,
   STATUSES,
+  type Submission,
   api,
   batchName,
   errorText,
@@ -20,7 +21,9 @@ export default function BatchPage() {
   const { id } = useParams<{ id: string }>();
   const [batch, setBatch] = useState<Batch | null>(null);
   const [review, setReview] = useState<Review | null>(null);
+  const [submission, setSubmission] = useState<Submission | null>(null);
   const [error, setError] = useState("");
+  const [round, setRound] = useState(0); // a new number loads again
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
@@ -28,12 +31,16 @@ export default function BatchPage() {
     const load = async () => {
       try {
         const found = await api<Batch>(`/batches/${id}`);
-        const approval = await api<Review | null>(`/batches/${id}/review`);
+        const [approval, sent] = await Promise.all([
+          api<Review | null>(`/batches/${id}/review`),
+          api<Submission | null>(`/batches/${id}/submission`),
+        ]);
         if (left) return;
         setBatch(found);
         setReview(approval);
+        setSubmission(sent);
         setError("");
-        if (found.status === "extracting" || found.status === "submitting") {
+        if (["extracting", "approved", "submitting"].includes(found.status)) {
           timer = setTimeout(load, 2000);
         }
       } catch (reason) {
@@ -45,7 +52,16 @@ export default function BatchPage() {
       left = true;
       clearTimeout(timer);
     };
-  }, [id]);
+  }, [id, round]);
+
+  const tryAgain = async () => {
+    try {
+      await api(`/batches/${id}/submission/retry`, "POST", { version: batch?.version });
+      setRound(round + 1);
+    } catch (reason) {
+      setError(errorText(reason));
+    }
+  };
 
   return (
     <div className="p-8 space-y-6 max-w-3xl mx-auto">
@@ -67,6 +83,25 @@ export default function BatchPage() {
             <dd>{formatDate(batch.created_at)}</dd>
           </dl>
           <ApprovalNote review={review} />
+          {submission && (
+            <section className="space-y-2 text-sm text-slate-300">
+              <h2 className="font-semibold text-slate-200">Submission of version {submission.version}</h2>
+              <p>
+                Application number (AJU): <span className="font-mono">{submission.aju}</span>
+              </p>
+              {submission.reference && <p>Customs reference: {submission.reference}</p>}
+              {submission.reason && <p aria-live="polite">{submission.reason}</p>}
+              {(batch.status === "uncertain" || batch.status === "failed") && (
+                <button
+                  type="button"
+                  onClick={tryAgain}
+                  className="rounded-lg border border-white/20 px-3 py-1.5 text-slate-200 hover:bg-white/10"
+                >
+                  Try again
+                </button>
+              )}
+            </section>
+          )}
           <section className="space-y-2">
             <h2 className="font-semibold text-slate-200">Documents</h2>
             <ul className="space-y-1 text-sm text-slate-300">

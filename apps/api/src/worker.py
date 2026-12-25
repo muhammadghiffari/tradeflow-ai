@@ -14,7 +14,9 @@ from sqlalchemy.orm import Session
 from . import private_mode
 from .config import settings
 from .db import session_scope
-from .modules.extraction.graph import run_to_review
+from .modules.declaration.service import ask_result
+from .modules.declaration.service import give_up as submission_failed
+from .modules.extraction.graph import run_submission, run_to_review
 from .modules.extraction.service import give_up as extraction_failed
 from .modules.jobs import Job, LeaseLost, bury_abandoned, claim, fail, finish
 
@@ -25,10 +27,11 @@ POLL_SECONDS = 1.0
 # kind -> handler(session, job). The handler's changes and "done" are saved in one transaction; an exception undoes
 # them and the job is tried again later. So a handler may run more than once, and what must survive a failed attempt
 # goes in its own session_scope().
-HANDLERS: dict[str, Callable[[Session, Job], None]] = {"extract": run_to_review}
-WAITING = {"submit"}  # stays queued, untouched, until Task 8 adds its handler and removes this
+HANDLERS: dict[str, Callable[[Session, Job], None]] = {
+    "extract": run_to_review, "submit": run_submission, "ask_result": ask_result}
 # kind -> hook(session, job), called when a job is given up: put the batch in a state that a person can see.
-ON_DEAD: dict[str, Callable[[Session, Job], None]] = {"extract": extraction_failed}
+ON_DEAD: dict[str, Callable[[Session, Job], None]] = {
+    "extract": extraction_failed, "submit": submission_failed, "ask_result": submission_failed}
 
 
 def drain() -> int:
@@ -76,7 +79,7 @@ def _work(worker_id: str) -> bool:
     with session_scope() as session:
         for abandoned in bury_abandoned(session):
             _give_up(session, abandoned)
-        job = claim(session, worker_id, skip=WAITING)
+        job = claim(session, worker_id)
         session.commit()
         if job is None:
             return False

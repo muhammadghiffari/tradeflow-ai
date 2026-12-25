@@ -10,6 +10,7 @@ export const STATUSES = {
   needs_review: "Needs review",
   approved: "Approved, waiting to be submitted",
   submitting: "Being submitted",
+  uncertain: "Submitted, result not known",
   accepted: "Accepted",
   rejected: "Rejected",
   failed: "Submission failed",
@@ -59,6 +60,15 @@ export interface Review {
   approved_at: string;
   data_sha256: string;
   cancelled_at: string | null;
+}
+
+export interface Submission {
+  aju: string;
+  status: "queued" | "uncertain" | "received" | "accepted" | "rejected" | "failed";
+  version: number;
+  reason: string | null;
+  reference: string | null;
+  updated_at: string;
 }
 
 /** Call the API. An error has a text for the user; without a session the sign-in page opens. */

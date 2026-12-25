@@ -1,6 +1,4 @@
 import uuid
-from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import datetime
 from typing import Annotated
 
@@ -43,19 +41,19 @@ class ReviewOut(BaseModel):
 
 @router.patch("/{batch_id}/fields/{field_id}")
 def edit_field(batch_id: uuid.UUID, field_id: uuid.UUID, body: Edit, user: SignedIn) -> Changed:
-    with _errors():
+    with service.http_errors():
         return Changed.model_validate(service.edit(batch_id, field_id, body.version, body.value, user))
 
 
 @router.post("/{batch_id}/fields/{field_id}/confirm")
 def confirm_field(batch_id: uuid.UUID, field_id: uuid.UUID, body: Seen, user: SignedIn) -> Changed:
-    with _errors():
+    with service.http_errors():
         return Changed.model_validate(service.confirm(batch_id, field_id, body.version, user))
 
 
 @router.post("/{batch_id}/approve")
 def approve(batch_id: uuid.UUID, body: Seen, user: SignedIn) -> ReviewOut:
-    with _errors():
+    with service.http_errors():
         return _shown(service.approve(batch_id, body.version, user), user.email)
 
 
@@ -73,14 +71,3 @@ def _shown(review: service.Review, email: str) -> ReviewOut:
     return ReviewOut(id=review.id, version=review.version, approved_by=email, approved_at=review.approved_at,
                      data_sha256=review.data_sha256, cancelled_at=review.cancelled_at)
 
-
-@contextmanager
-def _errors() -> Iterator[None]:
-    try:
-        yield
-    except service.NotFound as error:
-        raise HTTPException(404, str(error)) from error
-    except service.Conflict as error:
-        raise HTTPException(409, str(error)) from error
-    except service.Refused as error:
-        raise HTTPException(422, str(error)) from error

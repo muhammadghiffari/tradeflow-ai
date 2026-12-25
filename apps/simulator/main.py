@@ -118,10 +118,19 @@ async def submit_pib(request: Request) -> JSONResponse:
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON body")
 
+    # A client that got no answer sends the same number again: one declaration, not two.
+    aju_number = body.get("ajuNumber") or generate_aju_number()
+    if known := _submissions.get(aju_number):
+        return JSONResponse(content={
+            "status": known["status"],
+            "ajuNumber": aju_number,
+            "submissionId": known["submissionId"],
+            "message": "Dokumen PIB sudah diterima sebelumnya",
+        })
+
     scenario = detect_scenario(body)
     bl_number = body.get("nomorBl", "SIM-BL-DEFAULT")
     submission_id = str(uuid.uuid4())
-    aju_number = generate_aju_number()
 
     # Scenario: GATEWAY_TIMEOUT
     if scenario == "GATEWAY_TIMEOUT":

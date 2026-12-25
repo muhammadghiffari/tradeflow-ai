@@ -22,10 +22,11 @@ STEPS = {
     "extracting": {"needs_review"},
     "needs_review": {"needs_review", "approved"},
     "approved": {"needs_review", "submitting"},
-    "submitting": {"accepted", "rejected", "failed"},
+    "submitting": {"accepted", "rejected", "failed", "uncertain"},
+    "uncertain": {"submitting"},  # no correction: customs may have the declaration already
     "accepted": set(),
     "rejected": {"needs_review"},
-    "failed": {"needs_review"},
+    "failed": {"needs_review", "submitting"},
 }
 DOC_TYPES = {"bill_of_lading": "Bill of lading", "packing_list": "Packing list", "invoice": "Invoice"}
 
@@ -117,9 +118,14 @@ def file_of(document: Document) -> Path:
     return storage.path_of(document.sha256)
 
 
+def lock_batch(session: Session, batch_id: uuid.UUID) -> Batch:
+    """For the worker: the batch as it is now, locked until the transaction ends."""
+    return session.get_one(Batch, batch_id, with_for_update=True, populate_existing=True)
+
+
 def lock_while_extracting(session: Session, batch_id: uuid.UUID) -> Batch | None:
     """The batch, locked until the transaction ends; None once extraction is over, so nothing late is written."""
-    batch = session.get_one(Batch, batch_id, with_for_update=True, populate_existing=True)
+    batch = lock_batch(session, batch_id)
     return batch if batch.status == "extracting" else None
 
 

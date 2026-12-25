@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from typing import Any
 
+from fastapi import HTTPException
 from sqlalchemy import DateTime, FetchedValue, func, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, Session, mapped_column
@@ -27,6 +28,7 @@ from ..validation import service as validation
 _CLOSED = {
     "extracting": "The documents are still being read. Wait until that is done.",
     "submitting": "The declaration is being submitted. Wait for the result.",
+    "uncertain": "Customs may have this declaration already. Try the submission again first.",
     "accepted": "The declaration was accepted and cannot be changed any more.",
 }
 
@@ -54,6 +56,19 @@ class Review(Base):
     data: Mapped[dict[str, dict[str, Any]]] = mapped_column(JSONB)  # {doc_type: {key: value}}, for to_declaration()
     data_sha256: Mapped[str]
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+@contextmanager
+def http_errors() -> Iterator[None]:
+    """Around a call from a route: what the browser is answered."""
+    try:
+        yield
+    except NotFound as error:
+        raise HTTPException(404, str(error)) from error
+    except Conflict as error:
+        raise HTTPException(409, str(error)) from error
+    except Refused as error:
+        raise HTTPException(422, str(error)) from error
 
 
 def data_sha256(data: dict) -> str:
@@ -90,7 +105,7 @@ def confirm(batch_id: uuid.UUID, field_id: uuid.UUID, version: int, user: Curren
 def approve(batch_id: uuid.UUID, version: int, user: CurrentUser) -> Review:
     """Store what is in the database now as the approved data, and queue its submission."""
     with session_scope() as session:
-        batch = _locked(session, batch_id, version, user)
+        batch = locked(session, batch_id, version, user)
         if batch.status != "needs_review":
             raise Conflict(_CLOSED.get(batch.status) or (
                 "This version is already approved." if batch.status == "approved"
@@ -115,6 +130,18 @@ def approve(batch_id: uuid.UUID, version: int, user: CurrentUser) -> Review:
         return review
 
 
+def get(session: Session, review_id: uuid.UUID) -> Review:
+    return session.get_one(Review, review_id)
+
+
+def lock(session: Session, review_id: uuid.UUID) -> tuple[intake.Batch, Review]:
+    """For the submission: the review as it is once its batch is locked, so that no change can cross it."""
+    review = get(session, review_id)
+    batch = intake.lock_batch(session, review.batch_id)
+    session.refresh(review)
+    return batch, review
+
+
 def latest_review(session: Session, batch: intake.Batch) -> Review | None:
     return session.scalar(
         select(Review).where(Review.batch_id == batch.id).order_by(Review.approved_at.desc()).limit(1))
@@ -125,7 +152,7 @@ def _change(action: str, batch_id: uuid.UUID, field_id: uuid.UUID, version: int,
             user: CurrentUser) -> Iterator[tuple[intake.Batch, intake.Document, extraction.Field]]:
     """Around the change of one field: a new version, no approval any more, and the history."""
     with session_scope() as session:
-        batch = _locked(session, batch_id, version, user)
+        batch = locked(session, batch_id, version, user)
         if batch.status in _CLOSED:
             raise Conflict(_CLOSED[batch.status])
         found = [pair for pair in extraction.fields_of(session, batch) if pair[1].id == field_id]
@@ -149,7 +176,8 @@ def _change(action: str, batch_id: uuid.UUID, field_id: uuid.UUID, version: int,
         audit.record(session, action=action, **who, before=before, after=_state(batch, document, field))
 
 
-def _locked(session: Session, batch_id: uuid.UUID, version: int, user: CurrentUser) -> intake.Batch:
+def locked(session: Session, batch_id: uuid.UUID, version: int, user: CurrentUser) -> intake.Batch:
+    """The batch of this person, locked at the version that is on screen."""
     batch = intake.lock_version(session, user.company_id, batch_id, version)
     if batch is None:
         if intake.get_batch(session, user.company_id, batch_id) is None:  # also for another company's batch

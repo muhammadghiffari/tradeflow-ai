@@ -2,88 +2,23 @@
 
 import hashlib
 import json
-import threading
-import time
 import uuid
-from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import select
 
-from src import worker
 from src.db import session_scope
 from src.modules.audit.service import AuditLog
 from src.modules.extraction.schema import KEYS, may_be_empty, to_declaration
 from src.modules.extraction.service import Field, edited_value
-from src.modules.intake.service import DOC_TYPES, Batch, Document, set_status
+from src.modules.intake.service import Batch, set_status
 from src.modules.jobs import Job
 from src.modules.review import service
 from src.modules.review.service import Review
 
-from ..validation.test_rules import rows
+from ..cases import Case, actions, at_once, execute, reviews
 
 BL, PL, INVOICE = "bill_of_lading", "packing_list", "invoice"
-
-
-class Case:
-    """One batch and a browser of its owner."""
-
-    def __init__(self, user, client, batch_id):
-        self.user, self.client, self.id, self.url = user, client, batch_id, f"/api/batches/{batch_id}"
-
-    def field(self, doc_type, key):
-        return next(f for f in self.client.get(self.url + "/fields").json() if (f["doc_type"], f["key"]) == (doc_type, key))
-
-    @property
-    def now(self):
-        batch = self.client.get(self.url).json()
-        return batch["version"], batch["status"]
-
-    def edit(self, value, version=1, doc_type=BL, key="vessel_name"):
-        return self.client.patch(f"{self.url}/fields/{self.field(doc_type, key)['id']}", json={"version": version, "value": value})
-
-    def confirm(self, version=1, doc_type=BL, key="vessel_name"):
-        return self.client.post(f"{self.url}/fields/{self.field(doc_type, key)['id']}/confirm", json={"version": version})
-
-    def approve(self, version=1):
-        return self.client.post(self.url + "/approve", json={"version": version})
-
-
-def execute(sql, **values):
-    with session_scope() as session:
-        session.execute(text(sql), values)
-
-
-def reviews():
-    with session_scope() as session:
-        return session.scalars(select(Review).order_by(Review.approved_at)).all()
-
-
-def actions():
-    with session_scope() as session:
-        return session.scalars(select(AuditLog.action).order_by(AuditLog.id)).all()
-
-
-@pytest.fixture
-def case(make_user, sign_in):
-    """The happy set as the worker leaves it; changes = {(doc_type, key): (value, reason)}"""
-    def make(changes=()):
-        user = make_user()
-        changes_ = dict(changes)
-        with session_scope() as session:
-            batch = Batch(company_id=user.company_id, created_by=user.id, status="needs_review", documents=[
-                Document(doc_type=t, filename=f"{t}.pdf", sha256=hashlib.sha256(t.encode()).hexdigest(),
-                         mime="application/pdf", size=1) for t in DOC_TYPES])
-            session.add(batch)
-            session.flush()
-            ids = {d.doc_type: d.id for d in batch.documents}
-            for document, field in rows():
-                value, reason = changes_.get((document.doc_type, field.key), (field.value, None))
-                session.add(Field(batch_id=batch.id, document_id=ids[document.doc_type], key=field.key, value=value,
-                                  reason=reason, status="needs_check" if reason else "ok", source="text_layer"))
-        return Case(user, sign_in(user), batch.id)
-
-    return make
 
 
 # --- approve ---
@@ -110,15 +45,6 @@ def test_approval_stores_the_whole_approved_data_with_its_hash_and_queues_the_su
         assert (row.action, row.actor, row.user_id, row.before, row.after) == (
             "review.approved", c.user.email, c.user.id, {"status": "needs_review", "version": 1},
             {"status": "approved", "version": 1, "review_id": str(review.id), "data_sha256": review.data_sha256})
-
-
-def test_the_worker_leaves_the_submission_waiting(case):
-    c = case()
-    c.approve()
-    worker.drain()
-    with session_scope() as session:
-        assert session.execute(select(Job.status, Job.attempts)).all() == [("queued", 0)]
-    assert c.now == (1, "approved")
 
 
 def test_a_batch_without_an_approval_says_so(case):
@@ -214,7 +140,7 @@ def test_the_older_of_two_browser_tabs_is_refused(case):
 
 
 @pytest.mark.parametrize("status,allowed", [
-    ("extracting", False), ("submitting", False), ("accepted", False), ("rejected", True), ("failed", True)])
+    ("extracting", False), ("submitting", False), ("uncertain", False), ("accepted", False), ("rejected", True), ("failed", True)])
 def test_edits_wait_for_the_result_of_a_submission(case, status, allowed):
     c = case()
     c.approve()
@@ -307,28 +233,6 @@ def test_another_company_gets_404_everywhere_and_changes_nothing(case, make_user
 
 
 # --- at the same time ---
-
-def at_once(batch_id, *calls):
-    """Start all calls while the batch is locked, and let go when every one of them waits for it."""
-    def result(call):
-        try:
-            return call()
-        except (service.Conflict, service.Refused) as error:
-            return error
-
-    with ThreadPoolExecutor(len(calls)) as pool, session_scope() as holder:
-        holder.execute(text("SELECT 1 FROM batches WHERE id = :id FOR UPDATE"), {"id": batch_id})
-        futures = [pool.submit(result, call) for call in calls]
-        waiting, end = 0, time.monotonic() + 10
-        while waiting < len(calls):
-            assert time.monotonic() < end, "the calls never met"
-            threading.Event().wait(0.01)
-            with session_scope() as look:
-                waiting = look.scalar(text("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
-                                           "AND wait_event_type = 'Lock'"))
-        holder.commit()
-        return [future.result(timeout=15) for future in futures]
-
 
 @pytest.mark.parametrize("edit_first", [True, False])
 def test_approve_and_edit_at_once_never_leave_an_approval_of_other_data(case, edit_first):

@@ -1,6 +1,7 @@
 """Run by test_private_mode.py in its own process, because an audit hook can never be removed.
 
-flow: upload -> worker -> review with the real API, worker and settings in private mode.
+flow: upload -> worker -> confirm -> approve -> worker -> final status, with the real API, worker and settings in private
+mode.
 worker: only the worker program, as `python -m src.worker --once` starts it, with a provider that leaks.
 Every connection that this process starts is written down before the guard sees it. Prints one JSON line.
 """
@@ -84,8 +85,16 @@ def flow():
 
     from src import worker
     worker.main(["--once"])
-    return {"spy": stopped_by, "spy_attempts": seen, "status": client.get(batch).json()["status"],
-            "fields": client.get(batch + "/fields").json()}
+    report = {"spy": stopped_by, "spy_attempts": seen, "status": client.get(batch).json()["status"],
+              "fields": client.get(batch + "/fields").json()}
+
+    version = 1
+    for field in report["fields"]:
+        if field["status"] == "needs_check":
+            version = client.post(f"{batch}/fields/{field['id']}/confirm", json={"version": version}).json()["version"]
+    report["approved"] = client.post(batch + "/approve", json={"version": version}).status_code
+    worker.main(["--once"])
+    return report | {"final": client.get(batch).json()["status"], "submission": client.get(batch + "/submission").json()}
 
 
 def leaking_worker():

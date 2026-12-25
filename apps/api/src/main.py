@@ -10,6 +10,7 @@ from .config import settings
 from .db import DbSession
 from .modules.auth.routes import router as auth
 from .modules.auth.service import check_origin
+from .modules.declaration.routes import router as declaration
 from .modules.extraction.routes import router as extraction
 from .modules.intake.routes import router as intake
 from .modules.review.routes import router as review
@@ -24,6 +25,7 @@ app.include_router(intake)
 app.include_router(extraction)
 app.include_router(validation)
 app.include_router(review)
+app.include_router(declaration)
 
 
 @app.exception_handler(RequestValidationError)

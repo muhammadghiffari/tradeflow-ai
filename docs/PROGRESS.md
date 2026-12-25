@@ -106,3 +106,16 @@ Until later tasks: the API has only `/health`, the web app has no working sign-i
 - Tried once in a browser with the built web app, the real api, worker and PostgreSQL, the stub provider and the happy set: sign in, upload, a refused unclear number, approve, an edit that cancels the approval, sign out.
 - **Not yet**: nothing is submitted. An approval queues a `submit` job that waits for Task 8. The analytics, audit and settings pages still show invented content (Tasks 9 and 10).
 - **Not run**: Docker (`docker compose config -q` accepts the file), and a real https address.
+
+## Task 8, submission: done
+
+- `src/modules/declaration`: `payload.py` builds the declaration from the approved review only, `client.py` makes one HTTP call and says what the answer means, `service.py` does the steps. Jobs `submit` (through the graph) and `ask_result`.
+- `GET /api/batches/{id}/submission` and `POST /api/batches/{id}/submission/retry`. The batch page shows the application number (AJU), the reason and "Try again".
+- Proof (in `apps/api`): `uv run pytest -q` gives `716 passed in 120.26s (0:02:00)`, 122 of them in `tests/declaration`, against the real simulator app over HTTP. `uv run ruff check .`: `All checks passed!`
+- R8: the simulator receives the approved B/L number, weight and value. R9: a worker that is killed at ten different places, two workers with the same job, a lost answer and two gateway timeouts all give one record in the simulator and one submission.
+- An answer that is not clear gives the status `uncertain`. The data stays closed until a person tries again with the same number.
+- R3: the private mode test now runs to the final status, with the simulator on this computer.
+- R7: the restart test now also submits after the restart.
+- Deleted: `services/ceisa_client.py`, `services/ceisa_auth.py`. `services/ceisa_svc.py` and `tasks/` went with Task 3.
+- **Not shown**: the real CEISA system. The field names come from the old payload builder and the simulator, not from an official document.
+- **Limit**: when customs answers 4xx without a reason after an attempt that may have arrived, the batch stays `uncertain` until customs gives a clear answer. There is no button to give up such a declaration.

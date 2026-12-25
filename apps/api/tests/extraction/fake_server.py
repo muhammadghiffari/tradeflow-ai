@@ -1,4 +1,4 @@
-"""A small HTTP server on 127.0.0.1 in the place of Ollama, vLLM or anything else that speaks JSON."""
+"""A small HTTP server on 127.0.0.1 in the place of Ollama, vLLM, customs or anything else that speaks JSON."""
 
 import json
 import threading
@@ -9,12 +9,17 @@ from types import SimpleNamespace
 
 @contextmanager
 def fake_server(reply):
-    """reply(path, body) -> (status, JSON body or bytes[, headers]). Yields .url and .requests [(path, body)]."""
+    """reply(path, body) -> (status, JSON body or bytes[, headers]); body is None for a GET. Yields .url and .requests [(path, body)]."""
     requests = []
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):  # noqa: N802
-            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            self.answer(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+
+        def do_GET(self):  # noqa: N802
+            self.answer(None)
+
+        def answer(self, body):
             requests.append((self.path, body, dict(self.headers)))
             status, answer, *headers = reply(self.path, body)
             content = answer if isinstance(answer, bytes) else json.dumps(answer).encode()

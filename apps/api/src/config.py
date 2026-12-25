@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     NEW_USER_PASSWORD: SecretStr | None = None  # only for the create_user command; it asks when this is not set
     STORAGE_DIR: str = "storage"  # uploaded files; relative to the repository root, shared by the API and the worker
     CEISA_BASE_URL: str = "http://127.0.0.1:8006"  # the simulator
+    CEISA_TIMEOUT: float = 15  # seconds; far below the lease of a job
+    CEISA_RETRY_SECONDS: float = 5  # pause before customs is tried again; doubles each time
+    CEISA_POLL_SECONDS: float = 5  # pause between two questions for the result
 
     EXTRACTION_PROVIDER: Literal["stub", "gemini", "ollama", "olmocr"] = "stub"  # ollama = private mode
     EXTRACTION_TIMEOUT: float = 300  # seconds for one page; a small model on a laptop is slow

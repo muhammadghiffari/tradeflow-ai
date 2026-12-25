@@ -38,7 +38,8 @@ def reads_the_text(body):
     for document in RECORDED.values():
         keys = list(document["fields"])
         if list(body["format"]["properties"]) == keys and document["fields"][keys[0]] in printed:
-            return json.dumps(document["fields"])
+            # one thing that it misses, so that a person has something to confirm
+            return json.dumps(document["fields"] | ({"packing_list_number": None} if "packing_list_number" in keys else {}))
     return "{}"
 
 
@@ -59,11 +60,11 @@ def side_by_side(tmp_path_factory):
                "docker": pool.submit(run, ["-"], {"DATABASE_URL": LOCAL_DB}, DOCKER)}
 
 
-def private_process(mode, storage, database):
+def private_process(mode, storage, database, **env):
     """(report, outside attempts, requests to the fake Ollama, log) of private_flow.py"""
     with fake_server(ollama(reads_the_text)) as server:
         result = run(["-m", "tests.extraction.private_flow", mode], {
-            "DATABASE_URL": database, "OLLAMA_BASE_URL": server.url, "STORAGE_DIR": str(storage), **PROXIES})
+            "DATABASE_URL": database, "OLLAMA_BASE_URL": server.url, "STORAGE_DIR": str(storage), **PROXIES, **env})
     assert result.returncode == 0, result.stderr
     report = json.loads(result.stdout.splitlines()[-1])
     outside = [attempt for attempt in report["attempts"] if not loopback(attempt[1])]
@@ -74,15 +75,20 @@ def loopback(host):
     return host in ("localhost", "None") or ipaddress.ip_address(host).is_loopback
 
 
-def test_the_whole_flow_stays_on_this_computer(db, database, tmp_path):
+def test_the_whole_flow_stays_on_this_computer(db, database, tmp_path, simulator):
     """Also with a proxy in every environment variable: a client that obeyed them would fail here."""
-    report, outside, requests, _ = private_process("flow", tmp_path, database)
+    report, outside, requests, _ = private_process(
+        "flow", tmp_path, database, CEISA_BASE_URL=simulator.url, CEISA_POLL_SECONDS="0")
 
     assert outside == []
     assert report["spy"] == ["OutsideConnection"]  # the API has the guard before the worker starts
     assert ["connect", "192.0.2.1"] in report["spy_attempts"]  # the recorder sees outside attempts
     assert report["status"] == "needs_review"
-    assert {field["status"] for field in report["fields"]} == {"ok"} and len(report["fields"]) == 33
+    assert {field["key"] for field in report["fields"] if field["status"] != "ok"} == {"packing_list_number"}
+    assert len(report["fields"]) == 33
+    assert (report["approved"], report["final"], report["submission"]["status"]) == (200, "accepted", "accepted")
+    [record] = simulator._submissions.values()  # the simulator really got it
+    assert (record["ajuNumber"], record["body"]["nomorBl"]) == (report["submission"]["aju"], "MAEU-CT-08842")
     chats = [body for path, body, _ in requests if path == "/api/chat"]
     assert len(chats) == 3
     assert any("MAEU-CT-08842" in body["messages"][1]["content"] for body in chats)  # the text really went there

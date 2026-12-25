@@ -1,7 +1,6 @@
 """Background work as rows in PostgreSQL. The worker loop is in src/worker.py."""
 
 import uuid
-from collections.abc import Collection
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -38,20 +37,20 @@ class Job(Base):
 _abandoned = and_(Job.status == "running", Job.locked_until <= func.now())
 
 
-def enqueue(session: Session, kind: str, payload: dict, unique_key: str) -> uuid.UUID:
-    """Add a job in the caller's transaction. A known unique_key returns the job that exists, done or dead too."""
+def enqueue(session: Session, kind: str, payload: dict, unique_key: str, delay: float = 0) -> uuid.UUID:
+    """Add a job in the caller's transaction, due after `delay` seconds. A known unique_key returns the job that exists, done or dead too."""
     new_id = session.scalar(
-        insert(Job).values(kind=kind, payload=payload, unique_key=unique_key)
+        insert(Job).values(kind=kind, payload=payload, unique_key=unique_key, run_at=func.now() + timedelta(seconds=delay))
         .on_conflict_do_nothing(index_elements=[Job.unique_key]).returning(Job.id)
     )
     return new_id or session.scalars(select(Job.id).where(Job.unique_key == unique_key)).one()
 
 
-def claim(session: Session, worker_id: str, lease_seconds: int = 300, skip: Collection[str] = ()) -> Job | None:
+def claim(session: Session, worker_id: str, lease_seconds: int = 300) -> Job | None:
     """Take the next job that is due. Commit at once, then finish() or fail() it with this same session."""
     due = (
         select(Job.id)
-        .where(Job.kind.not_in(skip), or_(
+        .where(or_(
             and_(Job.status == "queued", Job.run_at <= func.now()),
             and_(_abandoned, Job.attempts < MAX_ATTEMPTS),
         ))

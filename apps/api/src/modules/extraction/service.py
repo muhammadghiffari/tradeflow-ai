@@ -22,6 +22,7 @@ from .pages import read_pages
 from .providers import provider_for
 from .schema import KEYS, FieldValue
 from .schema import may_be_empty as may_be_empty
+from .schema import to_declaration as to_declaration
 
 _JSON = JSONB(none_as_null=True)
 MAX_RAW = 2000  # characters of a strange answer that are kept

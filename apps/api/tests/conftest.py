@@ -1,21 +1,27 @@
 """Database tests run on a real PostgreSQL; without one they fail, they are never skipped."""
 
+import importlib.util
 import os
+import sys
+import threading
+import time
 import uuid
 
 import psycopg
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
 from sqlalchemy import make_url, text
 
 # src.config needs a value at import; the `database` fixture sets the real one before the first connection.
 os.environ["DATABASE_URL"] = "postgresql+psycopg://use-the-db-fixture.invalid/none"
 os.environ["EXTRACTION_PROVIDER"] = "stub"  # also when the developer's .env says otherwise
+os.environ["CEISA_BASE_URL"] = "http://127.0.0.1:9"  # nobody; never a simulator that is running here
 
 import local_db  # noqa: E402  (scripts/local_db.py, see pythonpath in pyproject.toml)
 
 from src import db as app_db  # noqa: E402
-from src.config import settings  # noqa: E402
+from src.config import REPO, settings  # noqa: E402
 from src.main import app  # noqa: E402
 from src.migrate import migrate  # noqa: E402
 from src.modules.auth.service import COOKIE, CurrentUser, start_session  # noqa: E402
@@ -44,6 +50,8 @@ def make_database(server):
         admin.execute(f"CREATE DATABASE {names[-1]} TEMPLATE template0")
         # a test that waits for its own lock fails instead of hanging
         admin.execute(f"ALTER DATABASE {names[-1]} SET lock_timeout = '15s'")
+        # no waiting for the disk at every commit; this only matters when the computer itself loses power
+        admin.execute(f"ALTER DATABASE {names[-1]} SET synchronous_commit = off")
         return make_url(server).set(database=names[-1]).render_as_string(False)
 
     yield make
@@ -116,3 +124,44 @@ def sign_in(storage):
         return TestClient(app, cookies={COOKIE: token}, headers={"Origin": "http://localhost:3000"})
 
     return as_user
+
+
+@pytest.fixture
+def case(make_user, sign_in):
+    """case(changes) gives a batch that is ready for a person, and the browser of its owner."""
+    from .cases import make_case
+
+    def make(changes=()):
+        user = make_user()
+        return make_case(user, sign_in(user), changes)
+
+    return make
+
+
+@pytest.fixture(scope="session")
+def simulator_server():
+    """The real simulator app, on a real port of this computer."""
+    spec = importlib.util.spec_from_file_location("ceisa_simulator", REPO / "apps/simulator/main.py")
+    module = sys.modules[spec.name] = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    server = uvicorn.Server(uvicorn.Config(module.app, port=0, log_level="warning", ws="none"))
+    thread = threading.Thread(target=server.run)
+    thread.start()
+    while not server.started:
+        assert thread.is_alive(), "the simulator did not start"
+        time.sleep(0.01)
+    module.url = f"http://127.0.0.1:{server.servers[0].sockets[0].getsockname()[1]}"
+    yield module
+    server.should_exit = True
+    thread.join()
+
+
+@pytest.fixture
+def simulator(simulator_server, monkeypatch):
+    """An empty simulator that this process submits to, without pauses."""
+    simulator_server._submissions.clear()
+    simulator_server._timeout_counts.clear()
+    monkeypatch.setattr(settings, "CEISA_BASE_URL", simulator_server.url)
+    monkeypatch.setattr(settings, "CEISA_RETRY_SECONDS", 0)
+    monkeypatch.setattr(settings, "CEISA_POLL_SECONDS", 0)
+    return simulator_server

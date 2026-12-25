@@ -1,4 +1,4 @@
-"""R7: an unfinished review survives when both processes are killed and started again."""
+"""R7: an unfinished review survives when both processes are killed and started again. So does a submission."""
 
 import os
 import socket
@@ -28,13 +28,14 @@ def until(check, seconds=40):
 
 
 @pytest.fixture
-def programs(db, tmp_path):
+def programs(db, tmp_path, simulator):
     """start() gives the web address of a new api, with a new worker beside it; kill() ends both without warning."""
     running = []
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
-    env = {**os.environ, "STORAGE_DIR": str(tmp_path / "storage"), "EXTRACTION_PROVIDER": "stub"}
+    env = {**os.environ, "STORAGE_DIR": str(tmp_path / "storage"), "EXTRACTION_PROVIDER": "stub",
+           "CEISA_BASE_URL": simulator.url, "CEISA_POLL_SECONDS": "0"}
 
     def start():
         for args in (["uvicorn", "src.main:app", "--port", str(port), "--log-level", "warning"], ["src.worker"]):
@@ -60,7 +61,7 @@ def answers(port):
         return False
 
 
-def test_an_unfinished_review_is_the_same_after_both_processes_were_killed(programs):
+def test_an_unfinished_review_is_the_same_after_both_processes_were_killed(programs, simulator):
     start, kill = programs
     with session_scope() as session:
         company = session.scalar(text("INSERT INTO companies (name) VALUES ('PT Contoh Fiktif') RETURNING id"))
@@ -85,4 +86,8 @@ def test_an_unfinished_review_is_the_same_after_both_processes_were_killed(progr
         assert [client.get(url + part).json() for part in ("", "/fields", "/validation")] == before
         assert before[0]["version"] == 2
         assert client.post(url + "/approve", json={"version": 2}).status_code == 200
-        assert client.get(url).json()["status"] == "approved"
+
+        until(lambda: client.get(url).json()["status"] == "accepted")
+        [record] = simulator._submissions.values()
+        assert (record["body"]["namaKapal"], record["ajuNumber"]) == (
+            "MV CONTOH", client.get(url + "/submission").json()["aju"])
