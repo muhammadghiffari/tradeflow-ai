@@ -1,3 +1,5 @@
+> **Old hackathon document (v5.2), kept as a record.** It describes services that were removed, and its accuracy, time and acceptance numbers were targets, not measurements. The current state is in the [README](README.md).
+
 # TradeFlow AI — Agent Task Checklist
 > **How to use:** Find your task, read the referenced SRS FR numbers, read the corresponding SDD section, implement, mark `[x]`.  
 > **Commit format:** `[T-NNN] Description (FR-XXX, FR-YYY)`  

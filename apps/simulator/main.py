@@ -1,41 +1,25 @@
-"""
-TradeFlow AI — CEISA 4.0 PIA Simulator (T-061)
+"""CEISA simulator: stands in for the customs system. It has no connection to the real one, and its interface was not
+checked against an official document. What the declaration holds decides the answer:
 
-Faithfully mirrors the CEISA H2H PIA API for development/testing.
-Supports 6 deterministic scenarios triggered by special fields.
-
-Scenarios:
-  1. ACCEPTED        — batch.ceisa_aju starts with "010100" → accepted
-  2. REJECTED_AUTO   — description contains "AUTO_FIX" → reject then auto-fix loop
-  3. REJECTED_MANUAL — description contains "MANUAL_FIX" → reject, needs operator
-  4. PENDING_LONG    — description contains "SLOW" → 3 polls before terminal
-  5. GATEWAY_TIMEOUT — nomorBl starts with "TIMEOUT" → 503 for 2 attempts
-  6. INVALID_SCHEMA  — posTarif = "0000" → schema validation failure
-
-Endpoints mirror CEISA PIA protocol:
-  POST /openapi/document           → Submit PIB
-  GET  /openapi/document/status/{aju} → Poll status
-  GET  /health                     → Health check
-  POST /admin/reset                → Reset scenario state (dev only)
-
-Usage: docker-compose up simulator
+  nomorBl starts with TIMEOUT   503 twice, then accepted
+  posTarif with 0000            422, rejected at once
+  uraian with AUTO_FIX          rejected, "can be repaired"
+  uraian with MANUAL_FIX        rejected, needs a person
+  uraian with SLOW              accepted at the fourth question
+  anything else                 accepted at the second question
 """
 
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import random
 import string
-import time
 import uuid
 from collections import defaultdict
 from datetime import datetime, timezone
-from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
 
 app = FastAPI(
     title="CEISA 4.0 PIA Simulator",
@@ -47,21 +31,7 @@ app = FastAPI(
 # In-memory state
 # ─────────────────────────────────────────────────────────────
 _submissions: dict[str, dict] = {}
-_poll_counts: dict[str, int] = defaultdict(int)
 _timeout_counts: dict[str, int] = defaultdict(int)
-
-
-# ─────────────────────────────────────────────────────────────
-# Schemas
-# ─────────────────────────────────────────────────────────────
-class PIBSubmitRequest(BaseModel):
-    """Minimal PIB payload fields needed for scenario detection."""
-    kodeDokumen: str = "20"
-    ajuNumber: str = ""
-    nomorBl: str = ""
-    barang: list[dict] = []
-    namaKapal: str = ""
-    entitas: list[dict] = []
 
 
 # ─────────────────────────────────────────────────────────────
@@ -118,10 +88,20 @@ async def submit_pib(request: Request) -> JSONResponse:
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON body")
 
+    # A client that got no answer sends the same number again: one declaration, not two.
+    aju_number = body.get("ajuNumber") or generate_aju_number()
+    if known := _submissions.get(aju_number):
+        return JSONResponse(content={
+            "status": known["status"],
+            "ajuNumber": aju_number,
+            "submissionId": known["submissionId"],
+            "nomorBl": known["nomorBl"],  # so that the sender can see whose declaration this is
+            "message": "Dokumen PIB sudah diterima sebelumnya",
+        })
+
     scenario = detect_scenario(body)
     bl_number = body.get("nomorBl", "SIM-BL-DEFAULT")
     submission_id = str(uuid.uuid4())
-    aju_number = generate_aju_number()
 
     # Scenario: GATEWAY_TIMEOUT
     if scenario == "GATEWAY_TIMEOUT":
@@ -139,12 +119,14 @@ async def submit_pib(request: Request) -> JSONResponse:
 
     # Scenario: INVALID_SCHEMA
     if scenario == "INVALID_SCHEMA":
+        unknown = next(b["posTarif"] for b in body["barang"] if "0000" in b.get("posTarif", ""))
         return JSONResponse(
             status_code=422,
             content={
                 "status": "REJECTED",
+                "ajuNumber": aju_number,
                 "errorCode": "E_PIB_001",
-                "errorMessage": "Kode HS tidak valid: 00000000 tidak ditemukan dalam BTKI",
+                "errorMessage": f"Kode HS tidak valid: {unknown} tidak ditemukan dalam BTKI",
                 "errorClassification": "OPERATOR_REQUIRED",
                 "submissionId": submission_id,
             },
@@ -264,7 +246,6 @@ async def health() -> JSONResponse:
 async def reset_state() -> JSONResponse:
     """Reset all simulation state (dev/test use only)."""
     _submissions.clear()
-    _poll_counts.clear()
     _timeout_counts.clear()
     return JSONResponse({"status": "reset", "message": "All simulation state cleared"})
 

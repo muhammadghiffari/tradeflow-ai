@@ -1,0 +1,30 @@
+"""olmOCR behind an OpenAI-compatible endpoint. It reads pictures, so typed pages are sent as pictures too."""
+
+import base64
+
+import httpx
+
+from ....config import settings
+from ..pages import Page
+from ..schema import prompt
+from .base import MAX_TOKENS, ModelProvider
+
+
+class Olmocr(ModelProvider):
+    async def ask(self, client: httpx.AsyncClient, page: Page) -> str:
+        model = settings.OLMOCR_MODEL
+        if page.kind == "text" and settings.OLMOCR_TYPED_MODEL:  # v2 is better on typed pages only (D10)
+            model = settings.OLMOCR_TYPED_MODEL
+        picture = "data:image/jpeg;base64," + base64.b64encode(page.image).decode()
+        response = await client.post(settings.OLMOCR_BASE_URL.rstrip("/") + "/chat/completions", json={
+            "model": model,
+            "temperature": 0,
+            "max_tokens": MAX_TOKENS,
+            # exactly the prompt of the training, picture first: nothing may be added here
+            "messages": [{"role": "user", "content": [
+                {"type": "image_url", "image_url": {"url": picture}},
+                {"type": "text", "text": prompt(self.doc_type)},
+            ]}],
+        })
+        response.raise_for_status()
+        return response.json()["choices"][0]["message"]["content"]

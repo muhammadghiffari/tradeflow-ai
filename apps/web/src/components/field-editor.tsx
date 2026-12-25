@@ -1,0 +1,109 @@
+"use client";
+
+import { DOC_TYPES, FIELD_STATUS, type Field, fieldName, shownValue } from "@/lib/api";
+import { TriangleAlert } from "lucide-react";
+
+export interface Editing {
+  drafts: Record<string, string>;
+  refused: { id: string; text: string } | null; // what the API said about a typed value
+  canEdit: boolean;
+  onDraft: (field: Field, text: string | null) => void;
+  onSave: (field: Field) => void;
+  onConfirm: (field: Field) => void;
+  onLook: (field: Field) => void;
+}
+
+/** The input of one field, with where its value comes from and why it needs a check. `narrow`: one column of three. */
+export function FieldEditor({
+  field,
+  problems = [],
+  narrow = false,
+  editing,
+}: { field: Field; problems?: string[]; narrow?: boolean; editing: Editing }) {
+  const { drafts, refused, canEdit, onDraft, onSave, onConfirm, onLook } = editing;
+  const draft = drafts[field.id];
+  const open = field.status === "needs_check";
+  const error = refused?.id === field.id ? refused.text : "";
+  const paper = DOC_TYPES[field.doc_type].toLowerCase();
+  const about = `${field.id}-about`;
+  const ofField = <span className="sr-only">{` (${fieldName(field.key)}, ${paper})`}</span>;
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (draft !== undefined) onSave(field);
+      }}
+      onFocus={() => onLook(field)}
+      className={`field grid gap-x-3 gap-y-1.5 ${narrow ? "" : "sm:grid-cols-[9.5rem_minmax(0,1fr)]"}`}
+    >
+      <label htmlFor={field.id} className="pt-1.5 text-sm font-semibold leading-tight">
+        {fieldName(field.key)}
+        <span className="sr-only">, {paper}</span>
+      </label>
+      <div className="min-w-0 space-y-1.5">
+        <textarea
+          id={field.id}
+          rows={1}
+          value={draft ?? shownValue(field.value)}
+          placeholder={canEdit ? "No value" : undefined}
+          readOnly={!canEdit}
+          aria-describedby={about}
+          aria-invalid={error ? true : undefined}
+          onChange={(event) => onDraft(field, event.target.value.replaceAll("\n", " "))}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault(); // one line of text: Enter saves, as in a normal input
+              event.currentTarget.form?.requestSubmit();
+            }
+          }}
+          className="input resize-none placeholder:text-ink-soft leading-snug [field-sizing:content]"
+        />
+        {error && (
+          <p role="alert" className="text-sm font-medium text-bad">
+            {error}
+          </p>
+        )}
+        <div id={about} className="space-y-1 text-sm">
+          <p className="text-ink-soft">
+            {(open || problems.length > 0) && (
+              <span className="mr-1.5 inline-flex items-center gap-1 bg-marker px-1.5 font-semibold text-ink">
+                <TriangleAlert aria-hidden className="h-3.5 w-3.5" />
+                {open ? FIELD_STATUS.needs_check : "Rule not met"}
+              </span>
+            )}
+            {!open && FIELD_STATUS[field.status]}
+            {field.page !== null && `${open ? "Page" : ", page"} ${field.page}`}
+          </p>
+          {field.message && <p>{field.message}</p>}
+          {problems.map((problem) => (
+            <p key={problem}>{problem}</p>
+          ))}
+          {field.note && <p>Also printed there: {field.note}</p>}
+          {open && field.raw !== null && (
+            <p className="break-words text-ink-soft">
+              The model answered:{" "}
+              {typeof field.raw === "string" ? field.raw : JSON.stringify(field.raw)}
+            </p>
+          )}
+        </div>
+        {draft !== undefined && (
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" className="btn btn-primary">
+              Save{ofField}
+            </button>
+            <button type="button" className="btn" onClick={() => onDraft(field, null)}>
+              Undo{ofField}
+            </button>
+          </div>
+        )}
+        {canEdit && open && draft === undefined && (field.value !== null || field.may_be_empty) && (
+          <button type="button" className="btn" onClick={() => onConfirm(field)}>
+            {field.value === null ? "The document has none" : "This value is right"}
+            {ofField}
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
