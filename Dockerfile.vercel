@@ -1,0 +1,36 @@
+# The public demo: web app, api, worker, simulator and PostgreSQL in ONE container, with fictional data only.
+# Vercel builds this file by its name. Elsewhere: docker build -f Dockerfile.vercel -t tradeflow-demo .
+# A server for real work uses docker-compose.yml: here the data is gone when the container stops.
+FROM node:22-trixie-slim AS web
+WORKDIR /app
+RUN corepack enable pnpm
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/web/package.json ./apps/web/
+RUN pnpm install --frozen-lockfile
+COPY apps/web ./apps/web
+COPY eval/integration_fixtures ./apps/web/public/samples
+RUN rm -f apps/web/public/samples/*/*.json
+ENV INTERNAL_API_URL=http://127.0.0.1:8888 NEXT_PUBLIC_DEMO=1 NEXT_TELEMETRY_DISABLED=1
+RUN pnpm --filter web build
+
+FROM python:3.13-slim-trixie
+RUN apt-get update && apt-get install -y --no-install-recommends postgresql-17 && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir uv && useradd --create-home app
+WORKDIR /app/apps/api
+COPY apps/api/pyproject.toml apps/api/uv.lock ./
+RUN uv sync --frozen --no-cache --no-install-project
+COPY --from=web /usr/local/bin/node /usr/local/bin/node
+COPY --from=web /app /app
+COPY apps/api/src ./src
+COPY apps/simulator/main.py /app/apps/simulator/main.py
+COPY packages/db /app/packages/db
+COPY scripts/online_demo.sh /app/online_demo.sh
+ENV PATH="/app/apps/api/.venv/bin:/usr/lib/postgresql/17/bin:$PATH" PYTHONUNBUFFERED=1 \
+    DATABASE_URL=postgresql+psycopg://tradeflow_app@127.0.0.1:5432/postgres \
+    EXTRACTION_PROVIDER=stub PUBLIC_DEMO=1 STORAGE_DIR=/tmp/tradeflow/uploads CEISA_POLL_SECONDS=2 PORT=3000
+RUN python -m compileall -q src /app/apps/simulator && install -d -o app /srv/tradeflow
+USER app
+# an empty, migrated database in the image, so that a start only copies it
+RUN bash /app/online_demo.sh prepare
+EXPOSE 3000
+CMD ["bash", "/app/online_demo.sh"]

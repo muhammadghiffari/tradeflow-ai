@@ -49,3 +49,46 @@ jobs:
       - run: pnpm --filter web lint
       - run: pnpm --filter web typecheck
       - run: pnpm --filter web build
+
+  # The public demo in one container, exactly as Vercel builds it, and one set of documents through it.
+  online-demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+      - run: docker build -f Dockerfile.vercel -t tradeflow-demo .
+      # as a host may run it: another user, and only /tmp can be written
+      - run: docker run -d --name demo --user root --read-only --tmpfs /tmp -p 3000:3000 tradeflow-demo
+      - run: curl -fsS --retry 60 --retry-delay 1 --retry-all-errors -o /dev/null http://localhost:3000/sign-in
+      - run: uv run --project apps/api python scripts/try_demo.py http://localhost:3000
+      - run: docker stats --no-stream
+      - if: always()
+        run: docker logs demo
+
+  # R13: docker compose with one set of documents through it, and the memory of all containers.
+  compose:
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: onlyforthisrun1
+      APP_DB_PASSWORD: onlyforthisrun2
+      DEMO_EMAIL: demo@example.test
+      DEMO_PASSWORD: only-for-this-run
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+      - run: docker compose up -d --build --wait
+      - run: >-
+          docker compose exec -T -e NEW_USER_PASSWORD="$DEMO_PASSWORD" api
+          python -m src.modules.auth.create_user "$DEMO_EMAIL" --company "PT Contoh Fiktif"
+      - run: uv run --project apps/api python scripts/try_demo.py http://localhost:3000
+      - name: Memory of all containers together is under 2 GB
+        run: |
+          docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' | tee stats.txt
+          awk '{ n = $2 + 0; if ($2 ~ /GiB/) n *= 1024; if ($2 ~ /KiB/) n /= 1024; sum += n }
+               END { printf "total %.0f MiB\n", sum; exit sum >= 2048 }' stats.txt
+      - if: always()
+        run: docker compose logs --tail 60

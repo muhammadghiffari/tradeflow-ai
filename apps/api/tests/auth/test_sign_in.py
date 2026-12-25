@@ -195,7 +195,7 @@ def test_a_refusal_never_repeats_the_password(client):
 
 def test_every_route_needs_a_session(client):
     nobody = "00000000-0000-0000-0000-000000000000"
-    open_routes = {"/health", "/api/auth/sign-in", "/api/auth/sign-out"}
+    open_routes = {"/health", "/api/auth/sign-in", "/api/auth/sign-out", "/api/auth/demo"}
     checked = []
     for path, methods in app.openapi()["paths"].items():
         if path not in open_routes:
@@ -257,3 +257,23 @@ def test_the_command_makes_the_first_admin(db, monkeypatch, capsys):
     with pytest.raises(SystemExit, match="12"):
         create_user.main(["third@example.test", "--company", "PT Lain"])
     assert one("SELECT count(*) FROM companies") == (1,)
+
+
+def test_there_is_no_way_in_without_an_account(client):
+    assert client.post("/api/auth/demo").status_code == 404
+    assert client.get("/api/auth/me").status_code == 401
+
+
+def test_each_visitor_of_the_public_demo_gets_an_empty_company(client, monkeypatch):
+    monkeypatch.setattr(settings, "PUBLIC_DEMO", True)
+    first, second = client, TestClient(app, headers={"Origin": ORIGIN})
+    people = [visitor.post("/api/auth/demo").json() for visitor in (first, second)]
+
+    assert {person["role"] for person in people} == {"operator"} and people[0]["email"] != people[1]["email"]
+    assert first.get("/api/auth/me").json() == people[0]
+    assert one("SELECT count(DISTINCT company_id) FROM users")[0] == 2
+
+
+def test_the_public_demo_never_uses_a_real_model():
+    with pytest.raises(ValidationError, match="PUBLIC_DEMO"):
+        Settings(PUBLIC_DEMO=True, EXTRACTION_PROVIDER="ollama")

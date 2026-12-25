@@ -12,7 +12,7 @@ from typing import Annotated
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import Depends, HTTPException, Request
-from sqlalchemy import DateTime, FetchedValue, case, delete, func, or_, select, update
+from sqlalchemy import DateTime, FetchedValue, case, delete, func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
@@ -91,6 +91,15 @@ def start_session(session: Session, user_id: uuid.UUID) -> str:
     token = secrets.token_urlsafe(32)
     session.add(UserSession(token_hash=_token_hash(token), user_id=user_id, expires_at=func.now() + SESSION_LENGTH))
     return token
+
+
+def start_demo() -> tuple[CurrentUser, str]:
+    """A new visitor of the public demo: a user in an empty company, so that visitors never see each other's files."""
+    with session_scope() as session:
+        company = session.scalar(text("INSERT INTO companies (name) VALUES ('Demo visitor') RETURNING id"))
+        user = create_user(session, company, f"visitor-{secrets.token_hex(8)}@demo.example.test",
+                           secrets.token_urlsafe(32), "operator")  # nobody knows the password: the visit is the session
+        return user, start_session(session, user.id)
 
 
 def sign_out(token: str) -> None:

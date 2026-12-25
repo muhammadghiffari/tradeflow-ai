@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from ...config import settings
 from ...db import DbSession
 from . import service
 from .service import CurrentUser, current_admin, current_user
@@ -44,7 +45,17 @@ async def sign_in(body: SignIn, request: Request, response: Response) -> UserOut
         await asyncio.sleep(SLOWEST - (time.monotonic() - start))
         raise HTTPException(401, f"Wrong e-mail or password. After {service.MAX_WRONG} wrong passwords, sign-in is "
                                  f"locked for {service.LOCKED_FOR.seconds // 60} minutes.")
-    user, token = found
+    return _enter(*found, request, response)
+
+
+@router.post("/auth/demo")
+async def start_demo(request: Request, response: Response) -> UserOut:
+    if not settings.PUBLIC_DEMO:
+        raise HTTPException(404, "Not Found")
+    return _enter(*await asyncio.get_running_loop().run_in_executor(_two_at_once, service.start_demo), request, response)
+
+
+def _enter(user: CurrentUser, token: str, request: Request, response: Response) -> UserOut:
     response.set_cookie(service.COOKIE, token, max_age=int(service.SESSION_LENGTH.total_seconds()), httponly=True,
                         samesite="lax", secure=request.headers["origin"].startswith("https://"))
     return UserOut.model_validate(user)

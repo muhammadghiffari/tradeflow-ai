@@ -3,7 +3,7 @@
 import { ErrorMessage } from "@/components/message";
 import { DOC_TYPES, type DocType } from "@/lib/api";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 const MAX_MB = 20;
 const HINTS: Record<DocType, string> = {
@@ -12,23 +12,61 @@ const HINTS: Record<DocType, string> = {
   invoice: "From the exporter: prices, delivery terms, HS codes, tax and business numbers.",
 };
 
+// Only in the public demo: fictional files that its recorded answers know, and the 4.5 MB that its host takes at once.
+const DEMO = process.env.NEXT_PUBLIC_DEMO === "1";
+const SAMPLES: Record<string, Record<DocType, string>> = {
+  "Set that is accepted": {
+    bill_of_lading: "CIPL_HappyPath_CDP_01/BL_MAEU-CT-08842.pdf",
+    packing_list: "CIPL_HappyPath_CDP_01/PL_ZSI-2026-0614.pdf",
+    invoice: "CIPL_HappyPath_CDP_01/Invoice_ZSI-2026-0614.pdf",
+  },
+  "Set with a mistake": {
+    bill_of_lading: "CIPL_Rejected_CDP_01/BL_EGLV560500223104.pdf",
+    packing_list: "CIPL_Rejected_CDP_01/PL_GEC-2026-0311.pdf",
+    invoice: "CIPL_Rejected_CDP_01/Invoice_GEC-2026-0311.pdf",
+  },
+};
+
 export default function UploadPage() {
   const router = useRouter();
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
 
+  const sheet = useRef<HTMLFormElement>(null);
+
+  const fillIn = async (paths: Record<DocType, string>) => {
+    setError("");
+    try {
+      for (const [type, path] of Object.entries(paths)) {
+        const res = await fetch(`/samples/${path}`);
+        if (!res.ok) throw new Error();
+        const chosen = new DataTransfer();
+        chosen.items.add(new File([await res.blob()], path.split("/")[1]));
+        (sheet.current?.elements.namedItem(type) as HTMLInputElement).files = chosen.files;
+      }
+    } catch {
+      setError("The sample documents cannot be loaded. Try again.");
+    }
+  };
+
   const upload = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const chosen = new FormData(event.currentTarget);
     const form = new FormData();
+    let total = 0;
     for (const type of Object.keys(DOC_TYPES)) {
       const file = chosen.get(type) as File;
       if (file.size > MAX_MB * 1024 * 1024) {
         setError(`${file.name} is larger than ${MAX_MB} MB.`);
         return;
       }
+      total += file.size;
       form.append("files", file);
       form.append("doc_types", type);
+    }
+    if (DEMO && total > 4_000_000) {
+      setError("This demo takes up to 4 MB for the three files together.");
+      return;
     }
     setUploading(true);
     setError("");
@@ -55,7 +93,7 @@ export default function UploadPage() {
   };
 
   return (
-    <form onSubmit={upload} className="mx-auto w-full max-w-5xl space-y-6 p-4 py-8">
+    <form ref={sheet} onSubmit={upload} className="mx-auto w-full max-w-5xl space-y-6 p-4 py-8">
       <title>Upload documents - TradeFlow</title>
       <div className="space-y-2">
         <h1>Upload the documents of one shipment</h1>
@@ -65,6 +103,20 @@ export default function UploadPage() {
           one that cannot be read is refused with advice.
         </p>
       </div>
+
+      {DEMO && (
+        <section className="space-y-2">
+          <h2>Sample documents</h2>
+          <p>Fictional. Choose a set, then upload it. Do not use real documents in this demo.</p>
+          <div className="flex flex-wrap gap-2">
+            {Object.entries(SAMPLES).map(([name, paths]) => (
+              <button key={name} type="button" onClick={() => fillIn(paths)} className="btn">
+                {name}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       <div className="grid gap-4 md:grid-cols-3">
         {(Object.keys(DOC_TYPES) as DocType[]).map((type) => (

@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     CEISA_RETRY_SECONDS: float = 5  # pause before customs is tried again; doubles each time
     CEISA_POLL_SECONDS: float = 5  # pause between two questions for the result
 
+    PUBLIC_DEMO: bool = False  # anybody may start, each visitor in a company of their own; only with the stub provider
     EXTRACTION_PROVIDER: Literal["stub", "gemini", "ollama", "olmocr"] = "stub"  # ollama = private mode
     EXTRACTION_TIMEOUT: float = 300  # seconds for one page; a small model on a laptop is slow
     GEMINI_API_KEY: SecretStr | None = None
@@ -72,6 +73,8 @@ class Settings(BaseSettings):
             raise ValueError("EXTRACTION_PROVIDER=gemini needs GEMINI_API_KEY")
         if self.EXTRACTION_PROVIDER == "olmocr" and not self.OLMOCR_BASE_URL:
             raise ValueError("EXTRACTION_PROVIDER=olmocr needs OLMOCR_BASE_URL")
+        if self.PUBLIC_DEMO and self.EXTRACTION_PROVIDER != "stub":
+            raise ValueError("PUBLIC_DEMO needs EXTRACTION_PROVIDER=stub: strangers must not use a real model")
         if self.private:
             self._check_private()
         return self

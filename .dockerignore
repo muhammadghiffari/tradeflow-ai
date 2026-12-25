@@ -15,4 +15,5 @@ storage
 backups
 .superpowers
 finetune
-eval
+eval/*
+!eval/integration_fixtures
