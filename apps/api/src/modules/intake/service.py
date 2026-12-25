@@ -58,6 +58,7 @@ class Document(Base):
     sha256: Mapped[str]
     mime: Mapped[str]
     size: Mapped[int]
+    warning: Mapped[str | None]  # what makes this scan or photo hard to read, and what helps
 
 
 def create_batch(session: Session, user: CurrentUser, uploads: Sequence[tuple[str, str, BinaryIO]]) -> Batch:
@@ -70,14 +71,15 @@ def create_batch(session: Session, user: CurrentUser, uploads: Sequence[tuple[st
         for doc_type, filename, content in uploads:
             staged = folder / doc_type
             try:
-                sha256, mime = storage.stage(content, staged)
+                sha256, mime, warning = storage.stage(content, staged)
             except storage.BadFile as error:
                 raise UploadRefused(f"{DOC_TYPES[doc_type]}: {error}") from error
             if same := documents.get(sha256):
                 raise UploadRefused(f"{DOC_TYPES[same.doc_type]} and {DOC_TYPES[doc_type].lower()} are the same file. "
                                     "Choose a different file for one.")
             documents[sha256] = Document(
-                doc_type=doc_type, filename=_shown_name(filename), sha256=sha256, mime=mime, size=staged.stat().st_size)
+                doc_type=doc_type, filename=_shown_name(filename), sha256=sha256, mime=mime, size=staged.stat().st_size,
+                warning=warning)
         # files first: a file without a row is harmless, a row without its file is not
         for sha256, document in documents.items():
             storage.keep(folder / document.doc_type, sha256)
@@ -91,7 +93,8 @@ def create_batch(session: Session, user: CurrentUser, uploads: Sequence[tuple[st
     audit.record(
         session, action="batch.created", actor=user.email, company_id=user.company_id, batch_id=batch.id,
         user_id=user.id, after={"documents": [
-            {"doc_type": d.doc_type, "filename": d.filename, "sha256": d.sha256, "size": d.size}
+            {"doc_type": d.doc_type, "filename": d.filename, "sha256": d.sha256, "size": d.size,
+             "warning": d.warning}
             for d in batch.documents
         ]},
     )

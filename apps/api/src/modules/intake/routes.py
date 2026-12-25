@@ -33,6 +33,7 @@ class DocumentOut(BaseModel):
     filename: str
     mime: str
     size: int
+    warning: str | None
 
 
 class BatchOut(BaseModel):

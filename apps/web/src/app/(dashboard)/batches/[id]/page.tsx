@@ -161,6 +161,9 @@ export default function BatchPage() {
                       {document.filename}
                       <span className="sr-only"> (opens in a new tab)</span>
                     </a>
+                    {document.warning && (
+                      <p className="mt-1 text-sm font-medium text-bad">{document.warning}</p>
+                    )}
                   </li>
                 ))}
               </ul>

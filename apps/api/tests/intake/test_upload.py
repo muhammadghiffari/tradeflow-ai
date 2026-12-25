@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pymupdf
 import pytest
 from fastapi.testclient import TestClient
-from PIL import Image
+from PIL import Image, ImageFilter
 from sqlalchemy import select, text
 
 from src.config import REPO
@@ -357,3 +357,41 @@ def test_a_database_failure_leaves_no_batch_and_no_job(client, storage, owner):
     assert response.status_code == 500
     with session_scope() as session:
         assert session.scalar(text("SELECT (SELECT count(*) FROM batches) + (SELECT count(*) FROM jobs)")) == 0
+
+
+def photo(blur: float, kind: str = "JPEG") -> bytes:
+    """A photo of a typed page; blur in pixels."""
+    with pymupdf.open() as doc:
+        doc.new_page().insert_text((72, 72), ["BILL OF LADING  NVL-8020676"] * 40)
+        shown = doc[0].get_pixmap(dpi=120)
+    out = io.BytesIO()
+    page = Image.frombytes("RGB", (shown.width, shown.height), shown.samples)
+    page.filter(ImageFilter.GaussianBlur(blur)).save(out, kind)
+    return out.getvalue()
+
+
+def scan(*pictures: bytes) -> bytes:
+    with pymupdf.open() as doc:
+        for picture in pictures:
+            page = doc.new_page()
+            page.insert_image(page.rect, stream=picture)
+        return doc.tobytes()
+
+
+@pytest.mark.parametrize("bad,name", [(photo(4), "The picture"), (scan(photo(0), photo(4)), "Page 2")],
+                         ids=["photo", "scanned PDF"])
+def test_a_picture_that_nobody_can_read_is_refused_with_advice(client, user, storage, bad, name):
+    response = post(client, bad, PL, INVOICE)
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == (f"Bill of lading: {name} is blurred. Hold the camera still and tap on the text to "
+                                         "focus, or use a scanner. Then upload it again.")
+    assert_nothing_saved(storage)
+
+
+def test_a_doubtful_picture_is_kept_with_a_warning(client, user, storage):
+    documents = post(client, scan(photo(1.7), photo(0)), photo(0), INVOICE).json()["documents"]
+
+    assert {d["doc_type"]: d["warning"] for d in documents} == {
+        "bill_of_lading": "Page 1 is blurred. Hold the camera still and tap on the text to focus, or use a scanner.",
+        "packing_list": None, "invoice": None}

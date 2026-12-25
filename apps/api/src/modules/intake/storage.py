@@ -14,6 +14,7 @@ import pymupdf
 from PIL import Image
 
 from ...config import REPO, settings
+from . import quality
 
 log = logging.getLogger(__name__)
 
@@ -42,8 +43,8 @@ def staging() -> Iterator[Path]:
         yield Path(folder)
 
 
-def stage(source: BinaryIO, target: Path) -> tuple[str, str]:
-    """Write the upload to `target`, check it, and return its SHA-256 and content type."""
+def stage(source: BinaryIO, target: Path) -> tuple[str, str, str | None]:
+    """Write the upload to `target`, check it, and return its SHA-256, its content type and a warning for the reader."""
     digest = hashlib.sha256()
     with target.open("wb") as out:
         while chunk := source.read(1024 * 1024):
@@ -51,7 +52,7 @@ def stage(source: BinaryIO, target: Path) -> tuple[str, str]:
             out.write(chunk)
         out.flush()
         os.fsync(out.fileno())  # the database must never point to a file that a power cut emptied
-    return digest.hexdigest(), _check(target)
+    return digest.hexdigest(), *_check(target)
 
 
 def keep(staged: Path, sha256: str) -> None:
@@ -66,7 +67,7 @@ def _folder() -> Path:
     return REPO / settings.STORAGE_DIR
 
 
-def _check(path: Path) -> str:
+def _check(path: Path) -> tuple[str, str | None]:
     with path.open("rb") as file:
         head = file.read(8)
     mime = next((mime for magic, mime in _MAGIC.items() if head.startswith(magic)), None)
@@ -74,16 +75,16 @@ def _check(path: Path) -> str:
         raise BadFile("the file is not a PDF, PNG or JPG.")
     try:
         with PDF_LOCK:
-            _check_pdf(path) if mime == "application/pdf" else _check_image(path)
+            warning = _check_pdf(path) if mime == "application/pdf" else _check_image(path)
     except BadFile:
         raise
     except Exception as error:  # the parsers raise many types on a hostile file
         log.warning("upload refused, cannot be opened as %s: %s", mime, type(error).__name__)
         raise BadFile("the file is damaged and cannot be opened.") from error
-    return mime
+    return mime, warning
 
 
-def _check_pdf(path: Path) -> None:
+def _check_pdf(path: Path) -> str | None:
     # from memory: after a failed open MuPDF keeps the file open, and Windows then cannot delete it
     with pymupdf.open(stream=path.read_bytes(), filetype="pdf") as doc:
         if doc.needs_pass:
@@ -95,13 +96,39 @@ def _check_pdf(path: Path) -> None:
         for page in doc:
             for _, _, width, height, *_ in page.get_images():
                 _check_size(width, height)
+        found = [_judge(f"Page {page.number + 1}", *scan) for page in doc if (scan := _scan(page))]
+        return " ".join(filter(None, found)) or None
 
 
-def _check_image(path: Path) -> None:
+def _scan(page: pymupdf.Page) -> tuple[Image.Image, int] | None:
+    """A page that is mostly one picture, as it is shown, and the pixels on the longest side of that picture."""
+    sides = [max(info["width"], info["height"]) for info in page.get_image_info()
+             if abs(pymupdf.Rect(info["bbox"]) & page.rect) > abs(page.rect) / 2]
+    if not sides:
+        return None
+    zoom = quality.EDGE / max(page.rect.width, page.rect.height)
+    shown = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
+    return Image.frombytes("RGB", (shown.width, shown.height), shown.samples), max(sides)
+
+
+def _judge(name: str, picture: Image.Image, pixels: int | None = None) -> str | None:
+    """A warning for a doubtful picture; one that nobody can read is refused, because a new photo is quicker."""
+    found = quality.measure(picture, pixels)
+    if found is None:
+        return None
+    problem, useless = found
+    advice = f"{name} {quality.ADVICE[problem]}."
+    if useless:
+        raise BadFile(f"{advice} Then upload it again.")
+    return advice
+
+
+def _check_image(path: Path) -> str | None:
     try:
         with Image.open(path, formats=("PNG", "JPEG")) as image:
             _check_size(*image.size)
             image.load()  # decode all of it: a cut off file fails only here
+            return _judge("The picture", image)
     except Image.DecompressionBombError:
         _check_size(MAX_PIXELS, 2)
 

@@ -29,7 +29,14 @@ export interface Batch {
   version: number;
   created_at: string;
   updated_at: string;
-  documents: { id: string; doc_type: DocType; filename: string; mime: string; size: number }[];
+  documents: {
+    id: string;
+    doc_type: DocType;
+    filename: string;
+    mime: string;
+    size: number;
+    warning: string | null; // why a scan or photo is hard to read
+  }[];
 }
 
 /** Always in the same order: bill of lading, packing list, invoice. */

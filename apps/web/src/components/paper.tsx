@@ -118,6 +118,11 @@ export function Paper({
             </a>
           )}
         </div>
+        {document?.warning && (
+          <p className="bg-white px-3 py-2 text-sm font-medium text-bad">
+            {document.warning} Compare every letter and digit.
+          </p>
+        )}
         <section
           ref={frame}
           // biome-ignore lint/a11y/noNoninteractiveTabindex: what scrolls must be reachable by keyboard

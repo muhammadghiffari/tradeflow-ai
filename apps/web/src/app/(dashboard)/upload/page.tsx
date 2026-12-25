@@ -61,7 +61,8 @@ export default function UploadPage() {
         <h1>Upload the documents of one shipment</h1>
         <p>
           One file for each paper: PDF, PNG or JPG, up to {MAX_MB} MB. You can also drop a file on
-          its field.
+          its field. A photo works when the page is flat, sharp, evenly lit and fills the picture;
+          one that cannot be read is refused with advice.
         </p>
       </div>
 
