@@ -44,3 +44,33 @@ Riwayat yang diubah atau dihapus di tengah pasti ketahuan. Kalau baris paling ba
 1. Di `apps/api` jalankan `uv run python -m src.modules.audit.verify`.
 2. Salin baris `Last row: ...` ke tempat lain, misalnya email ke diri sendiri.
 3. Kalau nanti ada keraguan, bandingkan catatan itu dengan nomor (`id`) dan kode (`hash`) di tabel `audit_log`. Kalau barisnya tidak ada atau kodenya beda, riwayat pernah diubah.
+
+## Tes akhir model: 15 dokumen berlabel lagi (sekitar 3 jam)
+Tes akhir masih tertutup. Butuh 20 dokumen, baru ada 5 (yang ditulis tangan). Labelnya harus kamu ketik sendiri. AI tidak boleh membuat atau mengubah label.
+1. Buat minimal 15 dokumen **ketikan** fiktif (PDF, satu halaman, bukan dari `make_data.py`). Campur B/L, packing list dan invoice dengan tata letak yang berbeda. Simpan di `eval/ground_truth/`.
+2. Buat `eval/ground_truth/v6.json`. Ketik nilainya persis seperti yang tercetak. Kolom yang tidak ada di halaman diisi `null`. Nama kolom tiap jenis ada di `finetune/schema.py` (`KEYS`); semuanya harus ada:
+   ```
+   [{"file": "eval/ground_truth/contoh-01.pdf", "doc_type": "packing_list",
+     "answer": {"packing_list_number": "PL-01", "document_date": "10-JUN-2026", "exporter_name": "...", "importer_name": "...",
+                "bl_number": null, "container_numbers": ["ABCU1234567"], "total_packages": "120 CTNS",
+                "net_weight": "900 KGS", "gross_weight": "1000 KGS"}}]
+   ```
+3. Cek semua label dua kali **sebelum** melihat jawaban model, lalu commit. Program menolak jalan kalau label belum di-commit.
+4. Isi `.env` untuk model yang dites, lalu di folder repo:
+   ```
+   uv run --project apps/api python -m eval.run test
+   ```
+   - Model dasar: `EXTRACTION_PROVIDER=olmocr`, `OLMOCR_TYPED_MODEL` kosong. Untuk v2: isi `OLMOCR_TYPED_MODEL`. Keduanya butuh GPU sewaan, jadi ini keputusanmu.
+   - Gemini: `EXTRACTION_PROVIDER=gemini`. Dokumennya terkirim ke Google.
+   - Ollama: `EXTRACTION_PROVIDER=ollama`.
+5. Hasil tersimpan di `eval/results/`. Tiap model hanya boleh dites sekali. v2 dipakai kalau kolom benarnya lebih banyak dan nilai karangannya tidak bertambah.
+
+Untuk coba cepat dengan 6 dokumen contoh, ganti `test` dengan `smoke`.
+
+## Unggah v2 ke Hugging Face (opsional, sekitar 15 menit)
+Belum ada yang diunggah. Kartu modelnya siap di `docs/model-card-olm-ocr-cipl-v2.md`.
+1. Dari Google Drive, unduh folder `tradeflow-olmocr-v2/v2/best`.
+2. Salin kartu model ke folder itu dengan nama `README.md`. Hapus baris "Draft. Not uploaded...".
+3. Di terminal: `uvx --from huggingface_hub hf auth login`, lalu `uvx --from huggingface_hub hf upload NAMA-AKUN/olm-ocr-cipl-v2 FOLDER-BEST . --private`
+4. Baca halamannya di Hugging Face. Kalau sudah benar, ubah menjadi publik di Settings.
+5. Di halaman `olm-ocr-cipl-v1`, tambahkan di baris pertama README: `Replaced by olm-ocr-cipl-v2. v1 was worse than the base model; do not use it.`

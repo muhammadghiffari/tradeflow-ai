@@ -133,3 +133,14 @@ Until later tasks: the API has only `/health`, the web app has no working sign-i
 - **Limit**: `verify` cannot find that the newest rows were deleted. Note the last row somewhere else (docs/HUMAN.md).
 - **Not shown**: `docker compose up` (Docker is off); the file was only parsed. The pages were type-checked and built, not opened in a browser.
 - **Change for an existing `.env`**: `DATABASE_URL` needs the role `tradeflow_app`, and `OWNER_DATABASE_URL` is new.
+
+## Task 11, evaluation: done, except the final test (open)
+
+- `eval/score.py`: the rules of `finetune/score.py` for every provider, plus text similarity (ANLS, cut-off 0.5) for names, vessel and ports. `eval/run.py`: `saved`, `smoke` and `test`.
+- Proof: `uv run --project apps/api python -m eval.run saved` on a clean copy of commit `2945713` gives base 567/660 and v2 642/660 on 60 `dev` documents, 60/66 and 61/66 on 6 `smoke` documents, the same as `finetune/HASIL-V2.md`. Saved in `eval/results/2026-12-25-2945713-saved.json`.
+- What the checks do with these answers: all 18 `dev` and 5 `smoke` mistakes of v2 go to a person, and 22 of its 619 right `dev` values do so for nothing. For the base model 2 of 93 `dev` mistakes and 2 of 6 `smoke` mistakes pass. The `dev` pages have a clean text layer, so this says nothing about scans.
+- Tests: 15 in `eval/tests`, now part of `uv run pytest -q` and CI.
+- `uv run --no-project --python 3.13 --with pytest --with numpy --with pillow --with pdf2image --with reportlab pytest -q finetune/test_kit.py`: 20 passed, 1 failed. `test_data_is_repeatable` needs the system program poppler, which is not installed.
+- **Open**: the final test. 5 of 20 labelled documents, **15 are missing** (docs/HUMAN.md). `eval.run test` stops with that message.
+- **Not run**: Gemini, Ollama, a new training. **Not uploaded**: the model card is ready in `docs/model-card-olm-ocr-cipl-v2.md`.
+- Deleted: `eval/run_eval.py`, `eval/test_ocr_accuracy.py`, notebooks nb0, nb1, nb3, nb4.

@@ -22,3 +22,6 @@ Satu perubahan: 1 sampai 3 nomor pengecoh per dokumen latihan, dengan awalan ber
 
 ## Tes tulisan tangan, 24 Des 2026
 5 dokumen, 55 kolom: model dasar 44 benar, v2 43 benar. v2 tidak membantu untuk tulisan tangan. Rinciannya di `HASIL-V2.md`. Notebook: `uji-tulis-tangan-pro.ipynb`.
+
+## Hitung ulang skor, 25 Des 2026
+Tidak ada latihan dan tidak ada model yang dijalankan. Jawaban yang tersimpan di `results/` dinilai lagi dengan label yang dibuat ulang dari seed yang sama. Skor DEV dan SMOKE di tabel atas keluar persis sama. Bukti: `eval/results/2026-12-25-2945713-saved.json`.

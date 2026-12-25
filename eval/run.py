@@ -159,9 +159,11 @@ async def _ask(rows: list[dict]) -> list[dict]:
 
 
 def ask(group: str) -> dict:
-    model, rows = model_name(), smoke_set() if group == "smoke" else test_set()
+    rows = smoke_set() if group == "smoke" else test_set()
     if group == "test":
         require_enough(rows)
+    model = model_name()
+    if group == "test":
         require_first_time(settings.EXTRACTION_PROVIDER, model)
     if settings.private:
         private_mode.install(settings.service_hosts)
