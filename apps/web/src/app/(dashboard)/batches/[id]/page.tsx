@@ -5,6 +5,7 @@ import { HistoryList } from "@/components/history-list";
 import { ErrorMessage } from "@/components/message";
 import { StatusText } from "@/components/status";
 import {
+  ApiError,
   type Batch,
   CAN_EDIT,
   DOC_TYPES,
@@ -61,7 +62,10 @@ export default function BatchPage() {
         setError("");
         if (MOVING.includes(found.status)) timer = setTimeout(load, 2000);
       } catch (reason) {
-        if (!left) setError(errorText(reason));
+        if (left) return;
+        setError(errorText(reason));
+        // asking again does not help when the API refused, for example an unknown declaration
+        if (!(reason instanceof ApiError && reason.status < 500)) timer = setTimeout(load, 5000);
       }
     };
     load();

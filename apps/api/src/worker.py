@@ -28,6 +28,8 @@ POLL_SECONDS = 1.0
 # kind -> handler(session, job). The handler's changes and "done" are saved in one transaction; an exception undoes
 # them and the job is tried again later. So a handler may run more than once, and what must survive a failed attempt
 # goes in its own session_scope().
+# shortcut: a lease is 300 s and is not renewed. With one worker that is fine; before a second one is started, renew it
+# while a model reads, or a slow set of documents is read twice and can end as failed.
 HANDLERS: dict[str, Callable[[Session, Job], None]] = {
     "extract": run_to_review, "submit": run_submission, "ask_result": ask_result}
 # kind -> hook(session, job), called when a job is given up: put the batch in a state that a person can see.

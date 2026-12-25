@@ -171,3 +171,18 @@ test("a result that is not known is explained", async ({ page }) => {
   await expect(page.getByRole("link", { name: "See the data" })).toBeVisible();
   await look(page, "result-not-known");
 });
+
+test.describe("when the server is away for a moment", () => {
+  test.use({ expected: [/status of 502/] });
+
+  test("the page goes on by itself", async ({ page }) => {
+    await signIn(page);
+    let failed = 0;
+    await page.route(/\/api\/batches\/[0-9a-f-]+$/, async (route) => {
+      if (failed++ === 0) await route.fulfill({ status: 502, body: "" });
+      else await route.continue();
+    });
+    await openReview(page, HAPPY);
+    expect(failed).toBeGreaterThan(1);
+  });
+});
