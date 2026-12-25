@@ -42,5 +42,5 @@ ignore = [
 
 [tool.pytest.ini_options]
 addopts = "-ra"
-testpaths = ["tests"]
-pythonpath = [".", "../../scripts"]
+testpaths = ["tests", "../../eval/tests"]
+pythonpath = [".", "../../scripts", "../.."]
