@@ -166,3 +166,24 @@ def test_two_worker_processes_share_the_queue_from_the_command_line():
 
     with session_scope() as session:
         assert set(session.execute(select(Job.status, Job.attempts))) == {("queued", 1)}
+
+
+def test_the_worker_survives_a_database_that_is_away_for_a_moment(monkeypatch, caplog):
+    """A restarted PostgreSQL must not end the worker: without Docker nothing would start it again."""
+    job_id, stop = add(), threading.Event()
+    real, calls = worker.claim, []
+
+    def claim_with_a_broken_connection(session, worker_id):
+        calls.append(1)
+        if len(calls) == 1:
+            session.execute(text("SELECT pg_terminate_backend(pg_backend_pid())"))
+        return real(session, worker_id)
+
+    monkeypatch.setattr(worker, "claim", claim_with_a_broken_connection)
+    monkeypatch.setattr(worker, "POLL_SECONDS", 0.01)
+    worker.HANDLERS["test"] = lambda session, job: stop.set()
+
+    worker.run(stop)
+
+    assert load(job_id).status == "done"
+    assert "the database is not available" in caplog.text

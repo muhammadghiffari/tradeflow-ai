@@ -9,6 +9,7 @@ import threading
 import uuid
 from collections.abc import Callable
 
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from . import private_mode
@@ -46,7 +47,12 @@ def run(stop: threading.Event) -> None:
     worker_id = _new_worker_id()
     log.info("worker %s started", worker_id)
     while not stop.is_set():
-        if not _work(worker_id):
+        try:
+            busy = _work(worker_id)
+        except OperationalError as error:  # a restarted database; an open job is taken again when its lease ends
+            log.error("the database is not available: %s", type(error.orig).__name__)
+            busy = False
+        if not busy:
             stop.wait(POLL_SECONDS)
     log.info("worker %s stopped", worker_id)
 
