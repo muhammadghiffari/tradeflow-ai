@@ -1,0 +1,23 @@
+# NOT SHOWN: prepared for a server, never started there. Nothing is deployed.
+# In .env: both passwords, DOMAIN=tradeflow.example.com and WEB_ORIGINS=https://tradeflow.example.com
+# docker compose -f docker-compose.yml -f compose.prod.yaml up -d --build
+# Backup and test restore: scripts/backup.sh
+services:
+  web:
+    build:
+      target: runner
+
+  https: # the only door to the outside; every other port stays on 127.0.0.1
+    image: caddy:2
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN:?set it in .env} --to web:3000
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - certificates:/data
+    depends_on:
+      - web
+
+volumes:
+  certificates:

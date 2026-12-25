@@ -1,3 +1,5 @@
+> **Old hackathon document (v5.2), kept as a record.** It describes services that were removed, and its accuracy, time and acceptance numbers were targets, not measurements. The current state is in the [README](../README.md).
+
 # ☁️ TradeFlow AI — 24/7 Free Cloud Deployment Guide
 
 Panduan ini ditujukan bagi juri atau publik yang ingin mencoba TradeFlow AI kapan saja (24/7) tanpa perlu menjalankan Docker lokal atau menyalakan laptop yang memiliki GPU.

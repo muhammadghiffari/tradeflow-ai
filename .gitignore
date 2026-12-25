@@ -43,3 +43,4 @@ hf-space/
 next-env.d.ts
 *.tsbuildinfo
 /storage/
+/backups/

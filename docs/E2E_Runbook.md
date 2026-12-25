@@ -1,3 +1,5 @@
+> **Old hackathon document (v5.2), kept as a record.** It describes services that were removed, and its accuracy, time and acceptance numbers were targets, not measurements. The current state is in the [README](../README.md).
+
 # TradeFlow AI — E2E Demo Runbook
 **Competition:** AI Open Innovation Challenge 2026 — Cikarang Dry Port Track  
 **Total demo time:** 4 minutes (hard limit — rehearse to 3:30)  

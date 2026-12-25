@@ -1,3 +1,5 @@
+> **Old hackathon document (v5.2), kept as a record.** It describes services that were removed, and its accuracy, time and acceptance numbers were targets, not measurements. The current state is in the [README](../README.md).
+
 # TradeFlow AI — Predictive Customs Intelligence Platform
 ## Product Requirements Document v5.1 — DEFINITIVE BUILD SPEC
 

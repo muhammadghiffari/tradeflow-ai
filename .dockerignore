@@ -13,6 +13,7 @@ dist
 .env
 .local-db
 storage
+backups
 .superpowers
 finetune
 eval
