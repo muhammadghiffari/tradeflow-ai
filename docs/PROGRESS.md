@@ -165,3 +165,53 @@ Until later tasks: the API has only `/health`, the web app has no working sign-i
 - `compose.prod.yaml` (https in front, everything else on 127.0.0.1) and `scripts/backup.sh`. `docker compose -f docker-compose.yml -f compose.prod.yaml config -q` accepts the files. **Not shown**: neither was ever started.
 - R13 **not shown**: no `docker stats`. Without Docker the five programs together use 399 MB (`docs/evidence/memory-without-docker.md`).
 - **Not done, needs the owner**: deployment, public demo, CI on GitHub, the video, the tag `v6.0.0`. Steps in `docs/HUMAN.md`.
+
+## Final check, 25 December 2026
+
+Everything below ran in a **fresh clone in a new folder**, of commit `3f29560` (the tests, lint, types and build of `046c827`, which differs only by one line in `scripts/local_db.py`).
+
+| Check | Result |
+|---|---|
+| `uv sync --frozen --extra dev`, `pnpm install --frozen-lockfile` | pass |
+| `uv run ruff check --config pyproject.toml . ../../eval ../../demo.py` | `All checks passed!` |
+| API and evaluation tests, in three parts at the same time | 157 + 279 + 435 = **871 passed**, none skipped |
+| web `lint`, `typecheck`, `build` | pass |
+| `pnpm --filter web test:e2e`, with nothing downloaded before | **8 passed** (3.0m) |
+| `python -m eval.run saved` | base 567/660, v2 642/660, base 60/66, v2 61/66: the same as saved |
+| `demo.py` and one shipment through the web address | upload to `accepted`, exit code 0, nothing left running |
+| both compose files, `config -q` | accepted; never started |
+| `finetune/test_kit.py` | 20 passed, **1 failed**: `test_data_is_repeatable` needs the system program poppler |
+
+This check found one real bug: on a computer that never fetched PostgreSQL, the browser tests waited forever. npm got the same input that `demo.py` was reading. Fixed in `3f29560`.
+
+### R1 to R13
+
+Test files are in `apps/api/tests`.
+
+| ID | Result | Proof |
+|---|---|---|
+| R1 files checked by content | **pass** | `intake/test_upload.py`: a renamed file is refused with the reason, 20 MB limit, the form decides the type. Also in the browser test |
+| R2 one provider interface | **pass** with stand-in servers | `extraction/test_providers.py`. **Not shown**: a real Ollama, Gemini or olmOCR server |
+| R3 private mode | **pass** | `extraction/test_private_mode.py`: outside connections blocked and recorded, the flow ends in `accepted`. The model in it is a stand-in |
+| R4 number formats | **pass** | `extraction/test_numbers.py` |
+| R5 comparison and rules | **pass** | `validation/test_rules.py`; `e2e/rejected.spec.ts` |
+| R6 no submission without approval | **pass** | `review/test_review.py`, `declaration/test_submission.py`, `test_attack.py`, `test_attack2.py` |
+| R7 review survives a restart | **pass** | `review/test_restart.py` kills both processes |
+| R8 the approved version is sent | **pass** | `declaration/test_submission.py::test_customs_receives_what_was_approved` |
+| R9 a retry makes no second submission | **pass** | `declaration/test_submission.py::test_two_submit_calls_give_one_record`, and after lost answers |
+| R10 append-only history | **pass** | `audit/test_protection.py`: one changed row gives exit code 1. Cut-off newest rows show only against a code noted elsewhere |
+| R11 only the own company | **pass** | 404 in `review/test_review.py`, `intake/test_upload.py`, `audit/test_history.py` |
+| R12 honest evaluation | **fail, open** | dev and smoke are scored and can be calculated again. The final test needs 20 labelled documents: 5 exist, **15 missing**. Gemini and Ollama were never scored |
+| R13 three containers under 2 GB | **not shown** | Docker was off. The five programs without Docker: 399 MB |
+
+### "Done means"
+
+| Condition | Result |
+|---|---|
+| All R1 to R13 pass | **fail**: 11 pass, R12 open, R13 not shown |
+| CI green on `main` | **not shown**: nothing was pushed, by order |
+| Public demo with fictional data | **fail**: no deployment, by order. The local demo works |
+| README shows only supported numbers | **pass**; the handwritten row rests on the training report only |
+| Three-minute video | **fail**: the owner records it, steps in `HUMAN.md` |
+
+So v6.0 is not "done", and there is no tag `v6.0.0`.
