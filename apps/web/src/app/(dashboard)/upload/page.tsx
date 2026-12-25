@@ -1,14 +1,10 @@
 "use client";
 
+import { DOC_TYPES } from "@/lib/api";
 import { FileText, Loader2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-const DOC_TYPES = {
-  bill_of_lading: "Bill of lading",
-  packing_list: "Packing list",
-  invoice: "Commercial invoice",
-};
 const MAX_MB = 20;
 
 interface Item {
@@ -47,6 +43,12 @@ export default function UploadPage() {
       form.append("doc_types", type);
     }
     try {
+      // Asked first, because the web server hides the API's refusal when a large body is still on its way.
+      if ((await fetch("/api/auth/me")).status === 401) {
+        setError("Your session has ended. Sign in again in a new tab, then upload here.");
+        setUploading(false);
+        return;
+      }
       const res = await fetch("/api/batches", { method: "POST", body: form });
       const body = await res.json().catch(() => null);
       if (res.ok) {

@@ -9,6 +9,7 @@ from ...db import DbSession
 from ..auth.service import CurrentUser, current_user
 from ..intake import service as intake
 from . import service
+from .reasons import REASONS
 
 router = APIRouter(prefix="/api/batches", tags=["fields"])
 
@@ -22,6 +23,8 @@ class FieldOut(BaseModel):
     page: int | None
     status: str
     reason: str | None
+    message: str | None  # the reason as a sentence
+    may_be_empty: bool  # a person may confirm that the document has no such value
     note: str | None
     source: str
     raw: Any
@@ -38,7 +41,8 @@ def get_fields(
     if batch.status == "extracting":  # what is stored now is not checked yet
         return []
     return [
-        FieldOut(doc_type=document.doc_type, **{name: getattr(field, name) for name in FieldOut.model_fields
-                                                if name != "doc_type"})
+        FieldOut(doc_type=document.doc_type, message=REASONS.get(field.reason),
+                 may_be_empty=service.may_be_empty(document.doc_type, field.key),
+                 **{name: getattr(field, name) for name in FieldOut.model_fields if hasattr(field, name)})
         for document, field in service.fields_of(session, batch)
     ]

@@ -15,10 +15,13 @@ from ...db import Base, session_scope
 from ..audit import service as audit
 from ..intake import service as intake
 from ..jobs import Job
+from .checks import EditRefused as EditRefused  # for the review
 from .checks import check_extraction
+from .checks import edited_value as edited_value
 from .pages import read_pages
 from .providers import provider_for
 from .schema import KEYS, FieldValue
+from .schema import may_be_empty as may_be_empty
 
 _JSON = JSONB(none_as_null=True)
 MAX_RAW = 2000  # characters of a strange answer that are kept

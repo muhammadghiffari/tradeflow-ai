@@ -2,6 +2,16 @@
 
 Urutan: yang paling cepat dulu. Diisi sambil jalan.
 
+## Buat akun admin pertama (sekitar 1 menit)
+1. Database harus sudah jalan dan `DATABASE_URL` sudah ada di `.env`.
+2. Jalankan, lalu ketik kata sandi (12 sampai 200 karakter) saat diminta:
+   ```
+   cd apps/api
+   uv run python -m src.migrate
+   uv run python -m src.modules.auth.create_user emailkamu@contoh.id --company "Nama Perusahaan"
+   ```
+3. Buka http://localhost:3000 dan masuk. Kalau alamat web lain, isi `WEB_ORIGINS` di `.env`.
+
 ## Coba Docker sekali (opsional, sekitar 10 menit)
 `docker-compose.yml` sudah lolos cek format, tetapi belum pernah dijalankan karena Docker mati.
 1. Buka Docker Desktop, tunggu sampai siap.

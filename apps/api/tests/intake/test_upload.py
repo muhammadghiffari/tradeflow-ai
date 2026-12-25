@@ -174,14 +174,16 @@ def test_a_file_over_20_mb_is_refused_and_exactly_20_mb_is_not(client, storage):
     assert post(client, BL, padded(20 * MB), INVOICE).status_code == 201
 
 
-def send_raw(receive, content_length: bytes | None) -> int:
+def send_raw(client: TestClient, receive, content_length: bytes | None) -> int:
     """POST without an HTTP client, which would correct the headers; returns the status."""
     sent = []
 
     async def send(message: dict) -> None:
         sent.append(message)
 
-    headers = [(b"content-type", b"multipart/form-data; boundary=x")]
+    cookie = "; ".join(f"{name}={value}" for name, value in client.cookies.items())
+    headers = [(b"content-type", b"multipart/form-data; boundary=x"), (b"cookie", cookie.encode()),
+               (b"origin", client.headers["origin"].encode())]
     if content_length:
         headers.append((b"content-length", content_length))
     scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http",
@@ -205,7 +207,7 @@ def test_reading_stops_at_the_limit_whatever_content_length_says(client, storage
         assert received < 70 * MB, "the body is read past the limit"
         return {"type": "http.request", "body": body, "more_body": True}
 
-    assert send_raw(receive, content_length) == 413
+    assert send_raw(client, receive, content_length) == 413
     assert received <= most_read
     assert_nothing_saved(storage)
 
@@ -216,7 +218,7 @@ def test_a_browser_that_goes_away_is_not_a_server_error(client, storage):
     async def receive() -> dict:
         return next(messages)
 
-    assert send_raw(receive, None) == 400
+    assert send_raw(client, receive, None) == 400
     assert_nothing_saved(storage)
 
 
@@ -335,7 +337,7 @@ def test_another_company_sees_nothing_and_a_colleague_sees_all(sign_in, make_use
 
 
 def test_without_sign_in_every_route_answers_401_and_reads_nothing(db, storage):
-    client = TestClient(app)
+    client = TestClient(app, headers={"Origin": "http://localhost:3000"})
     some_id = uuid.uuid4()
 
     assert post(client, BL, PL, INVOICE).status_code == 401
@@ -345,10 +347,11 @@ def test_without_sign_in_every_route_answers_401_and_reads_nothing(db, storage):
 
 
 def test_a_database_failure_leaves_no_batch_and_no_job(client, storage):
+    client = TestClient(app, raise_server_exceptions=False, cookies=client.cookies, headers=client.headers)
     with session_scope() as session:
         session.execute(text("ALTER TABLE audit_log ADD CONSTRAINT no_rows CHECK (false)"))
     try:
-        response = post(TestClient(app, raise_server_exceptions=False), BL, PL, INVOICE)
+        response = post(client, BL, PL, INVOICE)
     finally:
         with session_scope() as session:
             session.execute(text("ALTER TABLE audit_log DROP CONSTRAINT no_rows"))

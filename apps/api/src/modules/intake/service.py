@@ -17,6 +17,16 @@ from ..auth.service import CurrentUser
 from . import storage
 from .storage import PDF_LOCK as PDF_LOCK  # for every other use of PyMuPDF in this process
 
+# From each status, where a batch may go. A correction leads back to needs_review and so to a new approval.
+STEPS = {
+    "extracting": {"needs_review"},
+    "needs_review": {"needs_review", "approved"},
+    "approved": {"needs_review", "submitting"},
+    "submitting": {"accepted", "rejected", "failed"},
+    "accepted": set(),
+    "rejected": {"needs_review"},
+    "failed": {"needs_review"},
+}
 DOC_TYPES = {"bill_of_lading": "Bill of lading", "packing_list": "Packing list", "invoice": "Invoice"}
 
 
@@ -113,7 +123,17 @@ def lock_while_extracting(session: Session, batch_id: uuid.UUID) -> Batch | None
     return batch if batch.status == "extracting" else None
 
 
+def lock_version(session: Session, company_id: uuid.UUID, batch_id: uuid.UUID, version: int) -> Batch | None:
+    """The batch, locked until the transaction ends, only if it still has this version. The database compares after it
+    got the lock, so of two people with the same version one gets None."""
+    return session.scalar(
+        select(Batch).where(Batch.id == batch_id, Batch.company_id == company_id, Batch.version == version)
+        .with_for_update().execution_options(populate_existing=True))
+
+
 def set_status(batch: Batch, status: str) -> None:
+    if status not in STEPS[batch.status]:
+        raise ValueError(f"a batch cannot go from {batch.status} to {status}")
     batch.status = status
     batch.updated_at = func.now()
 

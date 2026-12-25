@@ -42,5 +42,4 @@ def test_the_rejected_set_is_blocked_with_its_findings(upload):
 def test_another_company_gets_404_and_nobody_401(upload, make_user, sign_in):
     _, url = upload("CIPL_HappyPath_CDP_01", HAPPY)
     assert sign_in(make_user()).get(url).status_code == 404
-    app.dependency_overrides.clear()
     assert TestClient(app).get(url).status_code == 401

@@ -26,6 +26,7 @@ POLL_SECONDS = 1.0
 # them and the job is tried again later. So a handler may run more than once, and what must survive a failed attempt
 # goes in its own session_scope().
 HANDLERS: dict[str, Callable[[Session, Job], None]] = {"extract": run_to_review}
+WAITING = {"submit"}  # stays queued, untouched, until Task 8 adds its handler and removes this
 # kind -> hook(session, job), called when a job is given up: put the batch in a state that a person can see.
 ON_DEAD: dict[str, Callable[[Session, Job], None]] = {"extract": extraction_failed}
 
@@ -75,7 +76,7 @@ def _work(worker_id: str) -> bool:
     with session_scope() as session:
         for abandoned in bury_abandoned(session):
             _give_up(session, abandoned)
-        job = claim(session, worker_id)
+        job = claim(session, worker_id, skip=WAITING)
         session.commit()
         if job is None:
             return False

@@ -13,6 +13,7 @@ from typing import Any
 
 from .numbers import NUMBER, parse_number
 from .pages import Page, Word
+from .reasons import REASONS
 from .schema import DATES, KEYS, LISTS, NUMBERS, FieldValue
 
 MAX_LENGTH, MAX_ITEMS = 500, 200
@@ -73,6 +74,33 @@ _CONTAINER = re.compile(r"(?<![A-Za-z0-9])(?!SEAL|TELP)([A-Z]{4}[\s-]?[0-9]{3}[\
 
 class _Bad(Exception):  # noqa: N818
     """No safe value; the text is the reason."""
+
+
+class EditRefused(Exception):  # noqa: N818
+    """What a person typed cannot be saved; the text is for that person."""
+
+
+def edited_value(key: str, typed: Any) -> tuple[Any, str | None]:
+    """(value, note) in the same fixed form as a checked answer. A person may overrule where a value stands in the
+    document, but a value that can be read in two ways is refused."""
+    try:
+        if not all(item.replace("\n", " ").replace("\t", " ").isprintable() for item in _items(typed)):
+            raise EditRefused("The text has a character that cannot be seen. Type it again without copying.")
+        items = _texts(key, typed)
+        if key in NUMBERS and len(items[0]) > 30:
+            raise _Bad("not_a_number")
+        if key.endswith("_value") and re.search(r"[^0-9.,\s-]", items[0]):  # the currency has its own field
+            raise _Bad("money_unit")
+        value, reason, note, _ = _clean(key, items, [])
+        if reason and reason != "other_number":
+            raise _Bad(reason)
+    except _Bad as bad:
+        raise EditRefused(REASONS[str(bad)]) from bad
+    return value, note
+
+
+def _items(raw: Any) -> list[str]:
+    return raw if isinstance(raw, list) else [raw]
 
 
 def check_extraction(doc_type: str, answers: dict[str, FieldValue], pages: list[Page]) -> dict[str, FieldValue]:

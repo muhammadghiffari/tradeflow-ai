@@ -95,3 +95,14 @@ Until later tasks: the API has only `/health`, the web app has no working sign-i
 - **Not active**: CV009 (vessel and voyage are read from one document only) and CV010 (ETD and ETA are not read).
 - **Form only, no lookup**: HS codes against BTKI (CV001) and port codes against UN/LOCODE (CV011). No official list is in the repo.
 - Deleted: `validation_rules_svc.py`, `ocr_conflict_svc.py` (it compared several OCR engines, and v6 has one provider), their tests, `nb5_xgboost.ipynb`. README and the v5.2 guides still mention XGBoost.
+
+## Task 7, sign-in and review: done
+
+- `src/modules/auth`: sign-in, sign-out, sessions, lock after five wrong passwords, `POST /api/users` for an admin, and the command `python -m src.modules.auth.create_user` for the first admin.
+- `src/modules/review`: correct a field, confirm a field, approve one exact version. Any change after an approval cancels it. The review keeps all approved values and their SHA-256.
+- Proof (in `apps/api`): `uv run pytest -q` gives `594 passed in 103.93s (0:01:43)`. `uv run ruff check .`: `All checks passed!` It was 500 tests in 75 s before; the restart test alone takes about 14 s.
+- R7: `tests/review/test_restart.py` starts the real api and worker, edits a field, kills both, starts them again, reads the same data and approves it.
+- Web: sign-in, list, batch, upload and review pages use the new API. NextAuth, Keycloak and Supabase are gone from the code and the lockfile. `pnpm --filter web typecheck` and `pnpm --filter web build` pass.
+- Tried once in a browser with the built web app, the real api, worker and PostgreSQL, the stub provider and the happy set: sign in, upload, a refused unclear number, approve, an edit that cancels the approval, sign out.
+- **Not yet**: nothing is submitted. An approval queues a `submit` job that waits for Task 8. The analytics, audit and settings pages still show invented content (Tasks 9 and 10).
+- **Not run**: Docker (`docker compose config -q` accepts the file), and a real https address.

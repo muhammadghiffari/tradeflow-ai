@@ -3,13 +3,14 @@
 import os
 from pathlib import Path
 from typing import Literal, Self
+from urllib.parse import urlsplit
 
 import httpx
 from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import make_url
 
-from .private_mode import is_local
+from .private_mode import is_local, is_loopback
 
 REPO = Path(__file__).resolve().parents[3]
 TRACING = ("LANGSMITH_TRACING", "LANGSMITH_TRACING_V2", "LANGCHAIN_TRACING", "LANGCHAIN_TRACING_V2")
@@ -22,6 +23,9 @@ class Settings(BaseSettings):
 
     DATABASE_URL: str  # postgresql+psycopg://...; holds a password, so it has no default
     VALIDATION_RULES_PATH: str = "packages/db/validation_rules.json"
+    # Where the web app is opened, separated by spaces. Only these may change data; https also makes the cookie Secure.
+    WEB_ORIGINS: str = "http://localhost:3000 http://127.0.0.1:3000"
+    NEW_USER_PASSWORD: SecretStr | None = None  # only for the create_user command; it asks when this is not set
     STORAGE_DIR: str = "storage"  # uploaded files; relative to the repository root, shared by the API and the worker
     CEISA_BASE_URL: str = "http://127.0.0.1:8006"  # the simulator
 
@@ -43,6 +47,20 @@ class Settings(BaseSettings):
     @property
     def service_hosts(self) -> set[str]:
         return {_host(self.OLLAMA_BASE_URL), _host(self.CEISA_BASE_URL), *_database_hosts(self.DATABASE_URL)}
+
+    @property
+    def web_origins(self) -> set[str]:
+        return set(self.WEB_ORIGINS.split())
+
+    @model_validator(mode="after")
+    def _check_origins(self) -> Self:
+        for origin in self.web_origins or {""}:
+            url = urlsplit(origin)
+            if origin != f"{url.scheme}://{url.netloc}" or not (
+                    url.scheme == "https" or (url.scheme == "http" and is_loopback(url.hostname or ""))):
+                raise ValueError("WEB_ORIGINS needs addresses like https://tradeflow.example, without a path; "
+                                 "http is only for this computer")
+        return self
 
     @model_validator(mode="after")
     def _check_provider(self) -> Self:

@@ -1,6 +1,7 @@
 """Background work as rows in PostgreSQL. The worker loop is in src/worker.py."""
 
 import uuid
+from collections.abc import Collection
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -46,11 +47,11 @@ def enqueue(session: Session, kind: str, payload: dict, unique_key: str) -> uuid
     return new_id or session.scalars(select(Job.id).where(Job.unique_key == unique_key)).one()
 
 
-def claim(session: Session, worker_id: str, lease_seconds: int = 300) -> Job | None:
+def claim(session: Session, worker_id: str, lease_seconds: int = 300, skip: Collection[str] = ()) -> Job | None:
     """Take the next job that is due. Commit at once, then finish() or fail() it with this same session."""
     due = (
         select(Job.id)
-        .where(or_(
+        .where(Job.kind.not_in(skip), or_(
             and_(Job.status == "queued", Job.run_at <= func.now()),
             and_(_abandoned, Job.attempts < MAX_ATTEMPTS),
         ))

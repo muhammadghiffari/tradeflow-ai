@@ -8,6 +8,7 @@ x-backend: &backend
   environment:
     DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD}@db:5432/tradeflow
     CEISA_BASE_URL: http://simulator:8006
+    WEB_ORIGINS: ${WEB_ORIGINS:-http://localhost:3000 http://127.0.0.1:3000}
     EXTRACTION_PROVIDER: ${EXTRACTION_PROVIDER:-stub}
     # Ollama runs on this computer, outside Docker
     OLLAMA_BASE_URL: http://host.docker.internal:11434

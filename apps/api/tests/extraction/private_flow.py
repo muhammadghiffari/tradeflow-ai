@@ -62,7 +62,7 @@ def flow():
     from src.config import REPO, settings
     from src.db import session_scope
     from src.main import app  # installs the guard
-    from src.modules.auth.service import CurrentUser, current_user
+    from src.modules.auth.service import COOKIE, start_session
 
     assert settings.private
     record_everything()
@@ -76,8 +76,8 @@ def flow():
         company = session.scalar(text("INSERT INTO companies (name) VALUES ('PT Contoh Fiktif') RETURNING id"))
         user = session.scalar(text("INSERT INTO users (company_id, email, password_hash) "
                                    "VALUES (:company, 'op@example.test', '!') RETURNING id"), {"company": company})
-    app.dependency_overrides[current_user] = lambda: CurrentUser(user, company, "op@example.test", "operator")
-    client = TestClient(app)
+        token = start_session(session, user)
+    client = TestClient(app, cookies={COOKIE: token}, headers={"Origin": "http://localhost:3000"})
     answer = client.post("/api/batches", data={"doc_types": list(files)},
                          files=[("files", (name, (folder / name).read_bytes())) for name in files.values()])
     batch = f"/api/batches/{answer.json()['id']}"

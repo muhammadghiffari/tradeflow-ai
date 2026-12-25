@@ -18,7 +18,7 @@ from src import db as app_db  # noqa: E402
 from src.config import settings  # noqa: E402
 from src.main import app  # noqa: E402
 from src.migrate import migrate  # noqa: E402
-from src.modules.auth.service import CurrentUser, current_user  # noqa: E402
+from src.modules.auth.service import COOKIE, CurrentUser, start_session  # noqa: E402
 
 
 @pytest.fixture(scope="session")
@@ -109,10 +109,10 @@ def storage(tmp_path, monkeypatch):
 
 @pytest.fixture
 def sign_in(storage):
-    """sign_in(user) makes every request come from that user until the next call; returns the HTTP client."""
+    """sign_in(user) gives a browser of that user: a real session, without the slow password check."""
     def as_user(user: CurrentUser) -> TestClient:
-        app.dependency_overrides[current_user] = lambda: user
-        return TestClient(app)
+        with app_db.session_scope() as session:
+            token = start_session(session, user.id)
+        return TestClient(app, cookies={COOKIE: token}, headers={"Origin": "http://localhost:3000"})
 
-    yield as_user
-    app.dependency_overrides.pop(current_user, None)
+    return as_user

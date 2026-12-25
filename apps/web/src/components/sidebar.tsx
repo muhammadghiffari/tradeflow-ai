@@ -1,33 +1,35 @@
 "use client";
 
+import { api } from "@/lib/api";
+import type { User } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import {
-  Activity,
   BarChart3,
   FileCheck2,
-  LayoutDashboard,
   LogOut,
   Settings,
   Shield,
   Upload,
   Zap,
 } from "lucide-react";
-import { signOut } from "next-auth/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const navItems = [
-  { href: "/dashboard", icon: LayoutDashboard, label: "Dashboard" },
   { href: "/upload", icon: Upload, label: "Upload Docs" },
   { href: "/batches", icon: FileCheck2, label: "Declarations" },
   { href: "/analytics", icon: BarChart3, label: "Analytics" },
-  { href: "/simulator", icon: Activity, label: "Simulator" },
   { href: "/audit", icon: Shield, label: "Audit Trail" },
   { href: "/settings", icon: Settings, label: "Settings" },
 ];
 
-export function Sidebar() {
+export function Sidebar({ user }: { user: User }) {
   const pathname = usePathname();
+
+  const signOut = async () => {
+    await api("/auth/sign-out", "POST").catch((error) => window.alert(error.message));
+    window.location.assign("/sign-in"); // a full load, so nothing of this user stays in memory
+  };
 
   return (
     <aside className="flex h-screen w-64 flex-col border-r border-white/5 bg-slate-950/80 backdrop-blur-xl">
@@ -45,7 +47,7 @@ export function Sidebar() {
       {/* Nav */}
       <nav className="flex-1 overflow-y-auto scrollbar-hidden px-3 py-4 space-y-1">
         {navItems.map(({ href, icon: Icon, label }) => {
-          const isActive = href === "/dashboard" ? pathname === "/dashboard" : pathname.startsWith(href);
+          const isActive = pathname.startsWith(href);
           return (
             <Link key={href} href={href} className={cn("nav-item transition-all duration-200 hover:scale-[1.01] active:scale-[0.99]", isActive && "active")}>
               <Icon className="h-4 w-4 shrink-0" />
@@ -58,16 +60,14 @@ export function Sidebar() {
       {/* User footer */}
       <div className="border-t border-white/5 p-4">
         <div className="flex items-center gap-3 rounded-xl bg-white/[0.03] border border-white/5 px-3 py-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-cyan-500/20 text-cyan-400 text-xs font-bold ring-1 ring-cyan-500/30">
-            DO
-          </div>
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-semibold truncate text-slate-200">Dev Operator</p>
-            <p className="text-[10px] text-slate-500 truncate">operator@tradeflow.local</p>
+            <p className="text-xs font-semibold truncate text-slate-200">{user.email}</p>
+            <p className="text-[10px] text-slate-500 truncate">{user.role}</p>
           </div>
           <button
             type="button"
-            onClick={() => signOut({ callbackUrl: "/" })}
+            onClick={signOut}
+            aria-label="Sign out"
             className="text-slate-400 hover:text-red-400 transition-colors p-1 rounded-lg hover:bg-red-500/10"
             title="Sign out"
           >

@@ -8,6 +8,7 @@ from PIL import Image
 from pydantic import BaseModel, Field
 
 from .numbers import parse_number
+from .reasons import REASONS
 
 # KEYS, LISTS, NUMBERS, LONGEST_EDGE, prompt() and fit() are copies of finetune/schema.py, which is not in the Docker
 # image. The model was trained with exactly these; tests/extraction/test_schema.py compares the two.
@@ -47,6 +48,10 @@ class FieldValue:
     reason: str | None = None
     note: str | None = None
     source: Literal["text_layer", "image"] = "text_layer"
+
+    def __post_init__(self) -> None:
+        if self.reason and self.reason not in REASONS:
+            raise ValueError(f"reason {self.reason!r} has no text for the user in reasons.py")
 
     @property
     def status(self) -> str:
@@ -101,6 +106,16 @@ class CEISAFields(BaseModel):
 
 # The document that is the source of a declaration field; the bill of lading carries everything not listed here.
 _FROM = {"net_weight": "packing_list"} | dict.fromkeys(set(KEYS["invoice"]) - set(KEYS["bill_of_lading"]), "invoice")
+
+
+# Goods can travel without a container, and an invoice need not split its price.
+_OPTIONAL = {"container_numbers", "fob_value", "freight_value", "insurance_value"}
+
+
+def may_be_empty(doc_type: str, key: str) -> bool:
+    """May a person confirm that the document has no such value? Not when the declaration takes it from there."""
+    needed = key in CEISAFields.model_fields and _FROM.get(key, "bill_of_lading") == doc_type
+    return key in _OPTIONAL or not needed
 
 
 def to_declaration(documents: dict[str, dict[str, Any]]) -> CEISAFields:

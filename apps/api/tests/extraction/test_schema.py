@@ -4,7 +4,8 @@ import pytest
 from PIL import Image
 
 from src.modules.extraction import schema
-from src.modules.extraction.schema import CEISAFields, to_declaration
+from src.modules.extraction.reasons import REASONS
+from src.modules.extraction.schema import CEISAFields, FieldValue, to_declaration
 
 from .dev_set import finetune
 
@@ -38,3 +39,9 @@ def test_declaration_takes_each_value_from_its_document():
 def test_nothing_is_filled_in_for_a_missing_value(documents):
     assert set(to_declaration(documents).model_dump().values()) == {None}
     assert set(CEISAFields.model_fields) >= {"bl_number", "cif_value"}
+
+
+def test_a_reason_without_a_text_for_the_user_cannot_exist():
+    with pytest.raises(ValueError, match="new_code"):
+        FieldValue(None, reason="new_code")
+    assert "extraction_failed" in REASONS  # the only reason that is stored without a FieldValue
