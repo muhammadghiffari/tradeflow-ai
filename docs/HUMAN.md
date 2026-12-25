@@ -35,12 +35,17 @@ Di `eval/fixtures/` ada 8 PDF (Cordelia, Evergreen, Hapag, MSC, Maersk). Hak pak
 4. Untuk R13: kirim satu set dokumen sampai selesai, lalu `docker stats --no-stream > docs/evidence/docker-stats.txt`. Jumlahnya harus di bawah 2 GB.
 5. Selesai: `docker compose down`.
 
-## Kirim ke GitHub dan lihat CI (sekitar 15 menit)
-Semua commit hanya ada di komputer ini, di cabang `v6/end-to-end`. CI belum pernah jalan.
-1. Baca dulu perubahannya: `git log --oneline main..v6/end-to-end`.
-2. Buka lagi alamat kirimnya: `git remote set-url --push origin https://github.com/muhammadghiffari/tradeflow-ai.git`
-3. Kirim: `git push -u origin v6/end-to-end`, lalu buat pull request ke `main` di GitHub.
-4. Tunggu kedua pekerjaan CI (`backend`, `web`) hijau, baru gabungkan.
+## Demo online di Vercel (tidak perlu dilakukan, hanya perlu tahu)
+Proyek Vercel `tradeflow-ai` membangun `Dockerfile.vercel` tiap kali `main` berubah. Setelannya: framework `container`, wilayah `sin1`, `PORT=3000`.
+- Datanya hilang kalau tidak ada yang memakai sekitar 5 menit. Itu sengaja: jangan pernah memasukkan dokumen asli.
+- Cek kapan saja: `uv run --project apps/api python scripts/try_demo.py https://ai-tradeflow.vercel.app`
+- Variabel lama di Vercel (`NEXT_PUBLIC_SUPABASE_*`, `NEXTAUTH_*`, `NEXT_PUBLIC_API_URL`) tidak dipakai lagi. Kamu boleh menghapusnya di Settings.
+
+## Tandai alarm GitGuardian (sekitar 3 menit)
+GitGuardian menandai 5 "rahasia" di pull request. Semuanya sudah dicek dan bukan rahasia: tempat kosong `${...}` di `docker-compose.yml`, password sekali pakai di CI, dan alamat uji `127.0.0.1@evil.com`. Buka dashboard GitGuardian dan tandai sebagai *false positive* atau *test credential*.
+
+## Coba foto dari HP asli (sekitar 20 menit)
+Batas kualitas foto dibuat dari contoh yang dirusak oleh program. Foto 10 halaman fiktif dengan HP: bagus, goyang, gelap, dan ada bayangan. Unggah, lalu catat mana yang salah ditolak atau salah lolos. Angkanya ada di `apps/api/src/modules/intake/quality.py`.
 
 ## Unggah v2 ke Hugging Face (opsional, sekitar 15 menit)
 Belum ada yang diunggah. Kartu modelnya siap di `docs/model-card-olm-ocr-cipl-v2.md`.

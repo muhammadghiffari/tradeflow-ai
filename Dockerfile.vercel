@@ -27,6 +27,7 @@ COPY packages/db /app/packages/db
 COPY scripts/online_demo.sh /app/online_demo.sh
 ENV PATH="/app/apps/api/.venv/bin:/usr/lib/postgresql/17/bin:$PATH" PYTHONUNBUFFERED=1 \
     DATABASE_URL=postgresql+psycopg://tradeflow_app@127.0.0.1:5432/postgres \
+    INTERNAL_API_URL=http://127.0.0.1:8888 \
     EXTRACTION_PROVIDER=stub PUBLIC_DEMO=1 STORAGE_DIR=/tmp/tradeflow/uploads CEISA_POLL_SECONDS=2 PORT=3000
 RUN python -m compileall -q src /app/apps/simulator && install -d -o app /srv/tradeflow
 USER app

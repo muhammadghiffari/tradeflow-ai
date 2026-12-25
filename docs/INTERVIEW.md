@@ -19,6 +19,10 @@ Pekerjaan latar belakang disimpan sebagai baris di tabel `jobs` PostgreSQL. Work
 
 LangGraph hanya mengingat **sampai di mana** alurnya. Data dan keputusan ada di tabel. Jadi walaupun posisi di graph salah, tidak ada yang bisa terkirim tanpa persetujuan.
 
+**Sebelum model:** scan dan foto diukur dulu di `intake/quality.py`: jumlah piksel, cahaya, kontras, ketajaman, bayangan. Yang tidak terbaca ditolak dengan saran foto ulang. Yang meragukan jalan terus dengan peringatan. Batasnya dari 15 halaman contoh yang dirusak bertahap, belum dari foto HP asli. Katakan itu terus terang.
+
+**Kenapa foto jelek tidak dilempar ke OCR lain?** Detail yang tidak tertangkap kamera tidak bisa dibaca model mana pun. Dua model yang menebak sama justru terlihat seperti bukti.
+
 **Jujur soal kata "agent":** alurnya tetap. Model tidak memilih alat atau langkahnya sendiri. Ini disengaja, karena untuk bea cukai alur yang bisa ditebak lebih aman.
 
 ## Kenapa berhenti menunggu orang
@@ -116,7 +120,7 @@ Model tidak punya alat dan tidak bisa mengirim apa pun. Hasil terburuknya nilai 
 Banyak. Claude Code menulis sebagian besar kode v6. Saya yang menentukan kebutuhan, aturan yang tidak boleh dilanggar, dan apa yang dibuang, lalu menjalankan training dan mengecek label. (Sesuaikan dengan kenyataan, dan hanya klaim yang bisa kamu jelaskan.)
 
 **15. Apa yang kamu kerjakan berikutnya?**
-Melabeli 15 dokumen lagi untuk tes akhir, menjalankan model lokal asli dan mencatat waktunya, lalu menjalankan Docker dan mengukur memorinya. Untuk v3: menambah nomor pengecoh di data latihan, karena 8 dari 18 kesalahan v2 adalah salah mengambil nomor.
+Melabeli 15 dokumen lagi untuk tes akhir, menjalankan model lokal asli dan mencatat waktunya, lalu mencoba batas kualitas foto dengan foto HP asli. Untuk v3: menambah nomor pengecoh di data latihan, karena 8 dari 18 kesalahan v2 adalah salah mengambil nomor.
 
 ## Jangan bilang
 

@@ -60,7 +60,10 @@ jobs:
           python-version: "3.13"
       - run: docker build -f Dockerfile.vercel -t tradeflow-demo .
       # as a host may run it: another user, and only /tmp can be written
-      - run: docker run -d --name demo --user root --read-only --tmpfs /tmp -p 3000:3000 tradeflow-demo
+      # NEXT_PUBLIC_API_URL: an old setting of the Vercel project once sent the pages to another server
+      - run: >-
+          docker run -d --name demo --user root --read-only --tmpfs /tmp -p 3000:3000
+          -e NEXT_PUBLIC_API_URL=http://127.0.0.1:9 tradeflow-demo
       - run: curl -fsS --retry 60 --retry-delay 1 --retry-all-errors -o /dev/null http://localhost:3000/sign-in
       - run: uv run --project apps/api python scripts/try_demo.py http://localhost:3000
       - run: docker stats --no-stream

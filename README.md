@@ -2,6 +2,8 @@
 
 TradeFlow reads the three papers of an import shipment, lets a person check every doubtful value, and sends the approved declaration to a **simulator** of the Indonesian customs system (CEISA 4.0). It has never been connected to the real one.
 
+**Try it:** [ai-tradeflow.vercel.app](https://ai-tradeflow.vercel.app). Fictional documents, recorded answers instead of a model, and data that disappears when nobody uses it for a while.
+
 ## The problem
 
 A customs clerk types the same shipment from three documents into one declaration: the bill of lading, the packing list and the commercial invoice. The papers come from different companies and often disagree. One wrong container number or package count can stop the declaration. A language model reads such papers quickly, but it sometimes gives a wrong value with full confidence, and the papers are confidential.
@@ -12,7 +14,9 @@ So here the model only proposes. Plain code checks each value, a person decides,
 
 ```mermaid
 flowchart LR
-    A[Three documents] --> B[Model reads fields]
+    A[Three documents] --> Q{Can the scan or<br>photo be read?}
+    Q -->|no: advice for<br>a new photo| A
+    Q -->|yes, or doubtful<br>with a warning| B[Model reads fields]
     B --> C{Plain code<br>checks each value}
     C -->|clear| D[Compare the<br>three documents]
     C -->|doubtful, or read<br>from a picture| P
@@ -23,6 +27,19 @@ flowchart LR
 ```
 
 Every step is added to a history that shows who, when, before and after. One FastAPI program runs as `api` and `worker`, PostgreSQL holds the data, the jobs, the LangGraph state and the history, and Next.js is the interface.
+
+### Who decides what
+
+The flow is a fixed [LangGraph](apps/api/src/modules/extraction/graph.py) with three steps: `extract`, `check`, then a stop for the person, then `submit`. The model never chooses the next step.
+
+| Page | Goes to |
+|---|---|
+| PDF with real text | the model for typed pages; plain code compares each value with the printed text |
+| Good scan or photo | the base model; every value still goes to a person |
+| Doubtful picture: under 1000 pixels, dark, soft, faint, or a strong shadow | the same, with a warning beside the page |
+| Useless picture: under 600 pixels, very dark, or very blurred | nobody: the upload is refused and says how to take a better one |
+
+The limits are in [`quality.py`](apps/api/src/modules/intake/quality.py). They come from sample pages that were made worse step by step, not from real phone photos. Glare, folds and a cut-off edge are not measured.
 
 ## What a person must approve
 
@@ -64,7 +81,8 @@ Proof: the typed rows and the checks are in [`eval/results`](eval/results/2026-1
 - No real shipping document was tested. The final test needs 20 documents labelled by hand; 5 exist.
 - The set of 60 comes from the same program as the training data, with other layouts and names, and 24 of those documents also helped to choose the checkpoint. The score can be a little too good.
 - HS codes and port codes are checked for their form only, not against the official lists.
-- `docker-compose.yml` and `compose.prod.yaml` were written but never started. Memory use in containers was not measured. Nothing is deployed.
+- CI starts `docker-compose.yml` and sends one set of documents through it. `compose.prod.yaml` was never started.
+- The public demo is one container that Vercel stops when nobody uses it, so it is not a place for real work.
 - The history shows that a row was changed or removed, but not that the newest rows were cut off, unless the last code was noted elsewhere.
 - The same papers uploaded twice make two declarations; the program does not notice.
 - A user cannot change a password, and an account cannot be blocked in the interface.

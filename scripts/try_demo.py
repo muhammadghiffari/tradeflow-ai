@@ -40,6 +40,9 @@ def main(address: str) -> None:
         batch = call("POST", "/batches", data={"doc_types": list(FILES)},
                      files=[("files", (name, (SET / name).read_bytes())) for name in FILES.values()])["id"]
         version = wait_for(batch, "needs_review")["version"]
+        page = client.get(f"/batches/{batch}")  # made by the web server, which finds the API by another address
+        if page.status_code != 200:
+            sys.exit(f"the page of the declaration: {page.status_code}")
         call("POST", f"/batches/{batch}/approve", json={"version": version})
         ended = wait_for(batch, "accepted", "rejected", "failed", "uncertain")["status"]
         said = call("GET", f"/batches/{batch}/submission")
