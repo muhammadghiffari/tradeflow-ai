@@ -118,12 +118,13 @@ async def submit_pib(request: Request) -> JSONResponse:
 
     # Scenario: INVALID_SCHEMA
     if scenario == "INVALID_SCHEMA":
+        unknown = next(b["posTarif"] for b in body["barang"] if "0000" in b.get("posTarif", ""))
         return JSONResponse(
             status_code=422,
             content={
                 "status": "REJECTED",
                 "errorCode": "E_PIB_001",
-                "errorMessage": "Kode HS tidak valid: 00000000 tidak ditemukan dalam BTKI",
+                "errorMessage": f"Kode HS tidak valid: {unknown} tidak ditemukan dalam BTKI",
                 "errorClassification": "OPERATOR_REQUIRED",
                 "submissionId": submission_id,
             },

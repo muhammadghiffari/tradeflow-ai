@@ -12,6 +12,7 @@ from ..intake.service import PDF_LOCK
 from .schema import LONGEST_EDGE, fit
 
 MIN_CHARACTERS = 50  # a page with fewer letters and digits has no usable text layer
+VIEW_EDGE = 1800  # pixels on the longest side of the picture that a person looks at
 
 
 class Word(NamedTuple):
@@ -86,3 +87,43 @@ def _jpeg(image: Image.Image) -> bytes:
     out = io.BytesIO()
     fit(image).save(out, "JPEG", quality=95)
     return out.getvalue()
+
+
+def picture(path: Path, number: int) -> bytes | None:
+    """One page as a PNG that a person can read, or None when there is no such page."""
+    content = path.read_bytes()
+    out = io.BytesIO()
+    if not content.startswith(b"%PDF-"):
+        if number != 1:
+            return None
+        with Image.open(io.BytesIO(content), formats=("PNG", "JPEG")) as image:
+            image = ImageOps.exif_transpose(image).convert("RGB")
+            image.thumbnail((VIEW_EDGE, VIEW_EDGE))
+            image.save(out, "PNG")
+        return out.getvalue()
+    with PDF_LOCK, pymupdf.open(stream=content, filetype="pdf") as doc:
+        if not 1 <= number <= doc.page_count:
+            return None
+        page = doc[number - 1]
+        zoom = VIEW_EDGE / max(page.rect.width, page.rect.height)
+        return page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False).tobytes("png")
+
+
+def find(path: Path, wanted: dict[str, list[str]]) -> list[dict[str, list[list[float]]]]:
+    """For each page: where the texts of a key are printed, as [x0, y0, x1, y1] in parts of the page.
+
+    Only a help for the eye. Whether a value is right is decided by checks.py and by a person."""
+    content = path.read_bytes()
+    if not content.startswith(b"%PDF-"):
+        return [{}]
+    with PDF_LOCK, pymupdf.open(stream=content, filetype="pdf") as doc:
+        pages = []
+        for page in doc:
+            width, height = page.rect.width, page.rect.height
+            marks = {}
+            for key, texts in wanted.items():
+                boxes = [rect * page.rotation_matrix for text in texts for rect in page.search_for(text)]
+                if boxes:
+                    marks[key] = [[box.x0 / width, box.y0 / height, box.x1 / width, box.y1 / height] for box in boxes]
+            pages.append(marks)
+        return pages

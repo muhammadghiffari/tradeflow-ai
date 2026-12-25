@@ -8,14 +8,17 @@ export type DocType = keyof typeof DOC_TYPES;
 export const STATUSES = {
   extracting: "Reading documents",
   needs_review: "Needs review",
-  approved: "Approved, waiting to be submitted",
+  approved: "Approved, about to be sent",
   submitting: "Being submitted",
-  uncertain: "Submitted, result not known",
+  uncertain: "Result not known",
   accepted: "Accepted",
   rejected: "Rejected",
   failed: "Submission failed",
 };
 export type Status = keyof typeof STATUSES;
+
+/** Statuses that change by themselves, because the worker is busy. */
+export const MOVING: Status[] = ["extracting", "approved", "submitting"];
 
 /** Statuses in which a person may correct fields. Same as in modules/review/service.py. */
 export const CAN_EDIT: Status[] = ["needs_review", "approved", "rejected", "failed"];
@@ -27,6 +30,13 @@ export interface Batch {
   created_at: string;
   updated_at: string;
   documents: { id: string; doc_type: DocType; filename: string; mime: string; size: number }[];
+}
+
+/** Always in the same order: bill of lading, packing list, invoice. */
+export function papersOf(batch: Batch) {
+  return Object.keys(DOC_TYPES).flatMap((type) =>
+    batch.documents.filter((document) => document.doc_type === type),
+  );
 }
 
 export interface Field {
@@ -41,6 +51,17 @@ export interface Field {
   may_be_empty: boolean;
   note: string | null;
   raw: unknown;
+}
+
+export const FIELD_STATUS = {
+  ok: "Read",
+  needs_check: "Needs a check",
+  confirmed: "Confirmed by a person",
+  edited: "Typed by a person",
+};
+
+export function shownValue(value: Field["value"]): string {
+  return Array.isArray(value) ? value.join(", ") : (value ?? "");
 }
 
 export interface Validation {
@@ -71,6 +92,16 @@ export interface Submission {
   updated_at: string;
 }
 
+/** What the API refused, with the text for the user. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
 /** Call the API. An error has a text for the user; without a session the sign-in page opens. */
 export async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   let res: Response;
@@ -86,8 +117,9 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
   if (res.status === 401 && path !== "/auth/sign-in") window.location.assign("/sign-in");
   const answer = res.status === 204 ? undefined : await res.json().catch(() => null);
   if (!res.ok) {
-    throw new Error(
+    throw new ApiError(
       typeof answer?.detail === "string" ? answer.detail : `The request failed (${res.status}).`,
+      res.status,
     );
   }
   return answer;
@@ -101,6 +133,19 @@ export function batchName(id: string): string {
   return id.slice(0, 8).toUpperCase();
 }
 
+/** "3 fields", "1 field" */
+export function count(number: number, word: string): string {
+  return `${number} ${word}${number === 1 ? "" : "s"}`;
+}
+
+export function formatDate(iso: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Jakarta",
+  }).format(new Date(iso));
+}
+
 const NAMES: Record<string, string> = {
   bl_number: "B/L number",
   bl_date: "B/L date",
@@ -109,6 +154,10 @@ const NAMES: Record<string, string> = {
   hs_codes: "HS codes",
   importer_nib: "Importer NIB",
   importer_npwp: "Importer NPWP",
+  total_packages: "Packages",
+  data_sha256: "SHA-256 of the data",
+  aju: "Application number (AJU)",
+  doc_type: "Document",
   gross_weight: "Gross weight (kg)",
   net_weight: "Net weight (kg)",
 };

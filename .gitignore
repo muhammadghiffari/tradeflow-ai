@@ -44,3 +44,4 @@ next-env.d.ts
 *.tsbuildinfo
 /storage/
 /backups/
+test-results/

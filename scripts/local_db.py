@@ -68,8 +68,8 @@ def running() -> bool:
     return DATA.exists() and _run("pg_ctl", "-D", str(DATA), "status") == 0
 
 
-def url(database: str = DATABASE, user: str = "postgres") -> str:
-    return f"postgresql+psycopg://{user}@127.0.0.1:{PORT_FILE.read_text()}/{database}"
+def url(database: str = "", user: str = "postgres") -> str:
+    return f"postgresql+psycopg://{user}@127.0.0.1:{PORT_FILE.read_text()}/{database or DATABASE}"
 
 
 def start() -> str:
@@ -78,8 +78,8 @@ def start() -> str:
     if not running():
         PORT_FILE.write_text(str(_free_port()))
         options = f"-p {PORT_FILE.read_text()} -c listen_addresses=127.0.0.1"
-        if _run("pg_ctl", "-D", str(DATA), "-l", str(ROOT / "server.log"), "-o", options, "-w", "start"):
-            raise RuntimeError(f"PostgreSQL did not start, see {ROOT / 'server.log'}")
+        if _run("pg_ctl", "-D", str(DATA), "-l", str(DATA.parent / "server.log"), "-o", options, "-w", "start"):
+            raise RuntimeError(f"PostgreSQL did not start, see {DATA.parent / 'server.log'}")
     with psycopg.connect(url("postgres").replace("+psycopg", ""), autocommit=True) as conn:
         if not conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", (DATABASE,)).fetchone():
             conn.execute(f"CREATE DATABASE {DATABASE}")

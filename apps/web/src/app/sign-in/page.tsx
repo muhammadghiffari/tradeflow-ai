@@ -1,10 +1,8 @@
 "use client";
 
+import { ErrorMessage } from "@/components/message";
 import { api, errorText } from "@/lib/api";
 import { useState } from "react";
-
-const INPUT =
-  "w-full rounded-lg border border-white/20 bg-slate-900 px-3 py-2 text-sm text-slate-100";
 
 export default function SignInPage() {
   const [error, setError] = useState("");
@@ -28,11 +26,18 @@ export default function SignInPage() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-6">
-      <form method="post" onSubmit={signIn} className="w-full max-w-sm space-y-5">
-        <h1 className="text-2xl font-bold text-slate-100">Sign in to TradeFlow</h1>
-        <div className="space-y-1.5">
-          <label htmlFor="email" className="text-sm text-slate-300">
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-4">
+      <title>Sign in - TradeFlow</title>
+      <div className="space-y-2">
+        <p className="text-4xl font-extrabold text-stamp [font-stretch:75%]">TradeFlow</p>
+        <p>
+          Check a bill of lading, a packing list and an invoice, then submit the import declaration.
+        </p>
+      </div>
+      <form method="post" onSubmit={signIn} className="sheet space-y-5 p-6">
+        <h1 className="!text-2xl">Sign in</h1>
+        <div className="space-y-1">
+          <label htmlFor="email" className="font-semibold">
             E-mail
           </label>
           <input
@@ -41,11 +46,11 @@ export default function SignInPage() {
             type="email"
             autoComplete="username"
             required
-            className={INPUT}
+            className="input"
           />
         </div>
-        <div className="space-y-1.5">
-          <label htmlFor="password" className="text-sm text-slate-300">
+        <div className="space-y-1">
+          <label htmlFor="password" className="font-semibold">
             Password
           </label>
           <input
@@ -54,22 +59,18 @@ export default function SignInPage() {
             type="password"
             autoComplete="current-password"
             required
-            className={INPUT}
+            className="input"
           />
         </div>
-        {error && (
-          <p role="alert" className="text-sm text-red-300">
-            {error}
-          </p>
-        )}
-        <button
-          type="submit"
-          disabled={busy}
-          className="w-full rounded-lg bg-cyan-500 px-4 py-2.5 text-sm font-semibold text-slate-950 disabled:opacity-50"
-        >
+        <ErrorMessage>{error}</ErrorMessage>
+        <button type="submit" disabled={busy} className="btn btn-primary w-full">
           {busy ? "Signing in" : "Sign in"}
         </button>
       </form>
+      <p className="text-sm">
+        Connected to a CEISA simulator, not to customs. An administrator of your company creates the
+        accounts.
+      </p>
     </main>
   );
 }

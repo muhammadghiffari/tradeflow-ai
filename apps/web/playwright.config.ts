@@ -1,31 +1,19 @@
-import { defineConfig, devices } from "@playwright/test";
+import { defineConfig } from "@playwright/test";
 
+/** The stack of demo.py with its own empty data, in the Edge that is installed. */
 export default defineConfig({
-  testDir: "./tests/e2e",
-  timeout: 60_000,
-  expect: {
-    timeout: 10_000,
-  },
+  testDir: "./e2e",
+  globalSetup: "./e2e/stack.ts",
+  timeout: 90_000,
+  expect: { timeout: 20_000 },
+  workers: 1,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 1 : undefined,
-  reporter: process.env.CI ? [["github"], ["list"]] : "list",
+  reporter: "list",
   use: {
-    baseURL: process.env.PLAYWRIGHT_BASE_URL || "http://localhost:3000",
-    headless: true,
+    baseURL: "http://127.0.0.1:3000",
+    channel: "msedge",
     actionTimeout: 10_000,
-    trace: "on-first-retry",
+    screenshot: "only-on-failure",
+    viewport: { width: 1440, height: 900 },
   },
-  webServer: {
-    command: "pnpm exec next dev --port 3000",
-    cwd: __dirname,
-    url: "http://localhost:3000",
-    reuseExistingServer: !process.env.CI,
-  },
-  projects: [
-    {
-      name: "chromium",
-      use: { ...devices["Desktop Chrome"] },
-    },
-  ],
 });

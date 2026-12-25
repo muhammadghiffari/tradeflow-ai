@@ -1,10 +1,9 @@
-import type { Review } from "@/lib/api";
-import { formatDate } from "@/lib/utils";
+import { type Review, formatDate } from "@/lib/api";
 
 export function ApprovalNote({ review }: { review: Review | null }) {
-  if (!review) return <p className="text-sm text-slate-400">Not approved yet.</p>;
+  if (!review) return <p className="text-sm text-ink-soft">Not approved yet.</p>;
   return (
-    <div className="space-y-1 text-sm text-slate-300">
+    <div className="space-y-1 text-sm">
       <p>
         Version {review.version} was approved by {review.approved_by} on{" "}
         {formatDate(review.approved_at)}.
@@ -15,7 +14,7 @@ export function ApprovalNote({ review }: { review: Review | null }) {
           new version needs its own approval.
         </p>
       )}
-      <p className="break-all font-mono text-xs text-slate-400">
+      <p className="break-all text-xs text-ink-soft">
         SHA-256 of the approved data: {review.data_sha256}
       </p>
     </div>

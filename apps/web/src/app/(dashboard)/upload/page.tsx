@@ -1,47 +1,37 @@
 "use client";
 
-import { DOC_TYPES } from "@/lib/api";
-import { FileText, Loader2, X } from "lucide-react";
+import { ErrorMessage } from "@/components/message";
+import { DOC_TYPES, type DocType } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 const MAX_MB = 20;
-
-interface Item {
-  id: string;
-  file: File;
-  type: keyof typeof DOC_TYPES | "";
-}
+const HINTS: Record<DocType, string> = {
+  bill_of_lading: "From the carrier: vessel, ports, containers, packages and gross weight.",
+  packing_list: "From the exporter: packages, net and gross weight, containers.",
+  invoice: "From the exporter: prices, delivery terms, HS codes, tax and business numbers.",
+};
 
 export default function UploadPage() {
   const router = useRouter();
-  const [items, setItems] = useState<Item[]>([]);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
 
-  const ready =
-    items.length === 3 &&
-    Object.keys(DOC_TYPES).every((type) => items.some((item) => item.type === type));
-
-  const addFiles = (files: File[]) => {
-    const tooLarge = files.filter((file) => file.size > MAX_MB * 1024 * 1024);
-    setError(tooLarge.map((file) => `${file.name} is larger than ${MAX_MB} MB.`).join(" "));
-    const added = files.filter((file) => !tooLarge.includes(file));
-    setItems((prev) => [
-      ...prev,
-      ...added.map((file): Item => ({ id: crypto.randomUUID(), file, type: "" })),
-    ]);
-  };
-
-  const handleSubmit = async (event: React.FormEvent) => {
+  const upload = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setUploading(true);
-    setError("");
+    const chosen = new FormData(event.currentTarget);
     const form = new FormData();
-    for (const { file, type } of items) {
+    for (const type of Object.keys(DOC_TYPES)) {
+      const file = chosen.get(type) as File;
+      if (file.size > MAX_MB * 1024 * 1024) {
+        setError(`${file.name} is larger than ${MAX_MB} MB.`);
+        return;
+      }
       form.append("files", file);
       form.append("doc_types", type);
     }
+    setUploading(true);
+    setError("");
     try {
       // Asked first, because the web server hides the API's refusal when a large body is still on its way.
       if ((await fetch("/api/auth/me")).status === 401) {
@@ -65,93 +55,46 @@ export default function UploadPage() {
   };
 
   return (
-    <form onSubmit={handleSubmit} className="p-8 max-w-2xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-100">Upload documents</h1>
-        <p className="text-sm text-slate-400 mt-1.5">
-          Add one bill of lading, one packing list and one invoice, and choose the type of each
-          file.
-        </p>
-      </div>
-
+    <form onSubmit={upload} className="mx-auto w-full max-w-5xl space-y-6 p-4 py-8">
+      <title>Upload documents - TradeFlow</title>
       <div className="space-y-2">
-        <label htmlFor="files" className="text-sm font-semibold text-slate-300">
-          Files (PDF, PNG or JPG, up to {MAX_MB} MB each)
-        </label>
-        <input
-          id="files"
-          type="file"
-          multiple
-          accept=".pdf,.png,.jpg,.jpeg"
-          disabled={uploading}
-          onChange={(event) => {
-            addFiles(Array.from(event.target.files ?? []));
-            event.target.value = ""; // so that a removed file can be chosen again
-          }}
-          className="block w-full rounded-xl border-2 border-dashed border-white/10 p-6 text-sm text-slate-400 file:mr-4 file:rounded-lg file:border-0 file:bg-cyan-500 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-slate-950"
-        />
+        <h1>Upload the documents of one shipment</h1>
+        <p>
+          One file for each paper: PDF, PNG or JPG, up to {MAX_MB} MB. You can also drop a file on
+          its field.
+        </p>
       </div>
 
-      <ul className="space-y-3">
-        {items.map(({ id, file, type }) => (
-          <li
-            key={id}
-            className="flex items-center gap-3 rounded-xl border border-white/10 px-4 py-3"
-          >
-            <span className="flex-1 min-w-0 truncate text-sm text-slate-200">{file.name}</span>
-            <select
-              aria-label={`Document type of ${file.name}`}
-              required
-              value={type}
-              disabled={uploading}
-              onChange={(event) => {
-                const chosen = event.target.value as Item["type"];
-                setItems((prev) =>
-                  prev.map((item) => (item.id === id ? { ...item, type: chosen } : item)),
-                );
-              }}
-              className="rounded-lg border border-white/10 bg-slate-900 px-3 py-2 text-sm text-slate-200"
+      <div className="grid gap-4 md:grid-cols-3">
+        {(Object.keys(DOC_TYPES) as DocType[]).map((type) => (
+          <div key={type} className="sheet flex flex-col">
+            <label
+              htmlFor={type}
+              className={`paper-${type} px-4 py-2 text-lg font-bold [font-stretch:85%]`}
             >
-              <option value="">Choose type</option>
-              {Object.entries(DOC_TYPES).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              aria-label={`Remove ${file.name}`}
-              disabled={uploading}
-              onClick={() => setItems((prev) => prev.filter((item) => item.id !== id))}
-              className="rounded-lg p-1.5 text-slate-400 hover:text-red-400"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </li>
+              {DOC_TYPES[type]}
+            </label>
+            <div className="flex flex-1 flex-col gap-4 p-4">
+              <p id={`${type}-hint`} className="flex-1 text-sm text-ink-soft">
+                {HINTS[type]}
+              </p>
+              <input
+                id={type}
+                name={type}
+                type="file"
+                required
+                accept=".pdf,.png,.jpg,.jpeg"
+                aria-describedby={`${type}-hint`}
+                className="w-full min-w-0 border border-dashed border-edge p-3 text-sm file:mb-2 file:mr-3 file:block file:rounded file:border file:border-solid file:border-edge file:bg-white file:px-3 file:py-1.5 file:font-semibold"
+              />
+            </div>
+          </div>
         ))}
-      </ul>
+      </div>
 
-      {error && (
-        <p
-          role="alert"
-          className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300"
-        >
-          {error}
-        </p>
-      )}
-
-      <button
-        type="submit"
-        disabled={!ready || uploading}
-        className="w-full flex items-center justify-center gap-2 rounded-xl bg-cyan-500 px-6 py-4 text-sm font-semibold text-slate-950 hover:bg-cyan-400 disabled:bg-white/5 disabled:text-slate-500 disabled:cursor-not-allowed"
-      >
-        {uploading ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
-        ) : (
-          <FileText className="h-4 w-4" />
-        )}
-        {uploading ? "Uploading" : "Upload and read documents"}
+      <ErrorMessage>{error}</ErrorMessage>
+      <button type="submit" disabled={uploading} className="btn btn-primary">
+        {uploading ? "Uploading" : "Upload and read"}
       </button>
     </form>
   );

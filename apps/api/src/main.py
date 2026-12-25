@@ -1,8 +1,11 @@
 """The HTTP API. Background work runs in src/worker.py."""
 
+from typing import Literal
+
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 from sqlalchemy import text
 
 from . import private_mode
@@ -10,7 +13,7 @@ from .config import settings
 from .db import DbSession
 from .modules.audit.routes import router as history
 from .modules.auth.routes import router as auth
-from .modules.auth.service import check_origin
+from .modules.auth.service import check_origin, current_user
 from .modules.declaration.routes import router as declaration
 from .modules.extraction.routes import router as extraction
 from .modules.intake.routes import router as intake
@@ -28,6 +31,17 @@ app.include_router(validation)
 app.include_router(review)
 app.include_router(declaration)
 app.include_router(history)
+
+
+class System(BaseModel):
+    provider: str
+    private: bool  # nothing leaves the computer that runs this program
+    simulator: Literal[True] = True  # v6 has no connection to the real customs system
+
+
+@app.get("/api/system", dependencies=[Depends(current_user)])
+def system() -> System:
+    return System(provider=settings.EXTRACTION_PROVIDER, private=settings.private)
 
 
 @app.exception_handler(RequestValidationError)

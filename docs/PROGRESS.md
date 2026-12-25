@@ -144,3 +144,15 @@ Until later tasks: the API has only `/health`, the web app has no working sign-i
 - **Open**: the final test. 5 of 20 labelled documents, **15 are missing** (docs/HUMAN.md). `eval.run test` stops with that message.
 - **Not run**: Gemini, Ollama, a new training. **Not uploaded**: the model card is ready in `docs/model-card-olm-ocr-cipl-v2.md`.
 - Deleted: `eval/run_eval.py`, `eval/test_ocr_accuracy.py`, notebooks nb0, nb1, nb3, nb4.
+
+## Task 10, interface and end-to-end test: done
+
+- Screens: sign-in, declarations, upload, declaration, review, history, add user (admin). Every field shows its value, page and reason beside a picture of the document. The approve bar lists what still blocks approval and jumps to it.
+- New in the api: `GET /api/system` and `GET /api/batches/{id}/documents/{doc}/pages`, also with `/{number}` for the picture.
+- `demo.py`: `uv run --project apps/api python demo.py` starts everything with a fictional company and prints the address and a new password. Ctrl+C stops what it started.
+- Proof: `pnpm --filter web test:e2e` gives `7 passed (2.1m)` in Microsoft Edge: accepted, rejected and corrected, sign-in to approval with the keyboard only, refused values, a renamed file, an unknown document, a result that is not known. Each test fails on a console error; two refusal tests allow the 422 and 409 lines that the browser writes itself.
+- Proof (in `apps/api`): `uv run pytest -q` gives `780 passed in 141.07s (0:02:21)`; `uv run ruff check .`: `All checks passed!`
+- After a green run, a run with a failing test, and a demo whose simulator was killed, nothing was listening on the four ports.
+- No screen scrolls sideways at 390 or 1440 px. Screenshots and the source of every number: `docs/evidence/`.
+- The simulator now names the HS code that it refuses; before, it always wrote `00000000`.
+- **Not shown**: a real model behind the screens (only recorded answers), a screen reader, Firefox and Safari. The "result not known" screen was tested by changing the answer of the api in the browser.

@@ -74,3 +74,9 @@ One line each. Newest at the bottom. "Owner" means the owner's written instructi
 - D70 The published v2 scores are read out, not run again: the saved answers are scored against labels rebuilt from the same seed. The raw answers of the handwritten test are not in the repository, so those two numbers only have `finetune/HASIL-V2.md` as their source.
 - D71 Evaluation refuses the stub provider: its recorded answers would be compared with themselves. Gemini and Ollama are "not run".
 - D72 `finetune/test_kit.py` runs in a throwaway environment, because its drawing packages are not needed by the app. One of its 21 tests needs the system program poppler and is not run here.
+- D73 The review shows a picture of the page that the api draws from the stored file, and marks a value where the same text is printed. The mark is a text search, not an answer of the model, so a scan has a picture but no marks.
+- D74 The Content-Security-Policy is set in `apps/web/src/proxy.ts` with a new nonce for each request, so no page is prerendered. Styles still allow `unsafe-inline`, because the marks are placed with inline styles.
+- D75 `demo.py` starts the whole program with a PostgreSQL server and folder of its own (`.local-db/demo`), so it never touches the database of a developer. The browser tests start the same file with `--name e2e`.
+- D76 The analytics, settings, vessel and gauge screens are deleted: their content was invented. There is no landing page; `/` leads to sign-in or to the list.
+- D77 The font Archivo comes from npm and is served by the app. No screen loads anything from another address.
+- D78 After a value is saved the focus goes to the next open point, or to the approve button, but never away from another field that the person already went to.

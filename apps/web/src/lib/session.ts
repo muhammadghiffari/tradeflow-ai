@@ -3,16 +3,21 @@ import { API_URL } from "./api-url";
 
 export interface User {
   email: string;
-  role: string;
+  role: "operator" | "admin";
+}
+
+export interface System {
+  provider: "stub" | "gemini" | "ollama" | "olmocr";
+  private: boolean;
 }
 
 const COOKIE = "tradeflow_session";
 
-/** The signed-in user, or null. The API checks every request itself; this only decides which page to show. */
-export async function getUser(): Promise<User | null> {
+/** Ask the API as the signed-in person; null without a session. */
+async function ask<T>(path: string): Promise<T | null> {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
-  const res = await fetch(`${API_URL}/api/auth/me`, {
+  const res = await fetch(`${API_URL}/api${path}`, {
     headers: { cookie: `${COOKIE}=${token}` },
     cache: "no-store",
   });
@@ -20,3 +25,7 @@ export async function getUser(): Promise<User | null> {
   if (!res.ok) throw new Error(`The API answered ${res.status}.`);
   return res.json();
 }
+
+/** The API checks every request itself; this only decides which page to show. */
+export const getUser = () => ask<User>("/auth/me");
+export const getSystem = () => ask<System>("/system");
