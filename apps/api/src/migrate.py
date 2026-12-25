@@ -1,16 +1,22 @@
-"""Bring the database up to date: uv run python -m src.migrate"""
+"""Bring the database up to date: uv run python -m src.migrate
 
+Needs OWNER_DATABASE_URL, the owner of the tables. Gives the role in DATABASE_URL its password."""
+
+import sys
 import time
 from pathlib import Path
 
 import psycopg
 from langgraph.checkpoint.postgres import PostgresSaver
+from psycopg import sql
 from psycopg.rows import dict_row
+from sqlalchemy import make_url
 
 from .config import REPO, settings
 from .db import psycopg_url
 
 MIGRATIONS = REPO / "packages/db/migrations"
+APP_ROLE = "tradeflow_app"  # made by a migration; may not change or delete the history
 _LOCK = 20261224  # any fixed number: only one process migrates at a time
 
 
@@ -39,5 +45,25 @@ def migrate(database_url: str, directory: Path = MIGRATIONS) -> list[str]:
     return applied
 
 
+def set_app_password(owner_url: str, app_url: str) -> None:
+    """Without a password in the address nothing is changed (the portable server asks for none)."""
+    if (password := make_url(app_url).password) is None:
+        return
+    with psycopg.connect(psycopg_url(owner_url)) as conn:
+        # hashed here, so that the password itself is never in a statement, which a server may log
+        hashed = conn.pgconn.encrypt_password(password.encode(), APP_ROLE.encode(), b"scram-sha-256").decode()
+        conn.execute(sql.SQL("ALTER ROLE {} PASSWORD {}").format(sql.Identifier(APP_ROLE), sql.Literal(hashed)))
+
+
+def main() -> None:
+    if not settings.OWNER_DATABASE_URL:
+        sys.exit("Set OWNER_DATABASE_URL: the address of the database with its owner. See .env.example.")
+    if make_url(settings.DATABASE_URL).username != APP_ROLE:
+        sys.exit(f"DATABASE_URL must use the role {APP_ROLE}, which cannot change the history. See .env.example.")
+    applied = migrate(settings.OWNER_DATABASE_URL)
+    set_app_password(settings.OWNER_DATABASE_URL, settings.DATABASE_URL)
+    print("\n".join(applied) or "nothing to do")
+
+
 if __name__ == "__main__":
-    print("\n".join(migrate(settings.DATABASE_URL)) or "nothing to do")
+    main()

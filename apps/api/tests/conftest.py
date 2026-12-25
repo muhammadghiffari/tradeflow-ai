@@ -23,13 +23,13 @@ import local_db  # noqa: E402  (scripts/local_db.py, see pythonpath in pyproject
 from src import db as app_db  # noqa: E402
 from src.config import REPO, settings  # noqa: E402
 from src.main import app  # noqa: E402
-from src.migrate import migrate  # noqa: E402
+from src.migrate import APP_ROLE, migrate, set_app_password  # noqa: E402
 from src.modules.auth.service import COOKIE, CurrentUser, start_session  # noqa: E402
 
 
 @pytest.fixture(scope="session")
 def server():
-    """URL of a server: TEST_DATABASE_URL if set, else the portable one (stopped again if we started it)."""
+    """Owner URL of a server: TEST_DATABASE_URL if set, else the portable one (stopped again if we started it)."""
     if given := os.environ.get("TEST_DATABASE_URL"):
         yield given
         return
@@ -62,27 +62,38 @@ def make_database(server):
 
 @pytest.fixture(scope="session")
 def database(make_database):
-    """The migrated test database; settings and the environment (for subprocesses) point to it."""
-    settings.DATABASE_URL = os.environ["DATABASE_URL"] = make_database()
+    """The migrated test database. Settings and the environment (for subprocesses) use the role of the api and the
+    worker, so that a missing permission is noticed. On a given server that role gets the password of its owner."""
+    settings.OWNER_DATABASE_URL = os.environ["OWNER_DATABASE_URL"] = make_database()
+    migrate(settings.OWNER_DATABASE_URL)
+    settings.DATABASE_URL = os.environ["DATABASE_URL"] = (
+        make_url(settings.OWNER_DATABASE_URL).set(username=APP_ROLE).render_as_string(False))
+    set_app_password(settings.OWNER_DATABASE_URL, settings.DATABASE_URL)
     app_db.get_engine.cache_clear()
-    migrate(settings.DATABASE_URL)
     yield settings.DATABASE_URL
     app_db.get_engine().dispose()
 
 
+@pytest.fixture(scope="session")
+def owner(database):
+    """A connection as the owner, for what the api and the worker may not do. `replica` skips the trigger that keeps the
+    audit log append-only, and the order of the foreign keys."""
+    with psycopg.connect(app_db.psycopg_url(settings.OWNER_DATABASE_URL), autocommit=True) as connection:
+        connection.execute("SET session_replication_role = replica")
+        yield connection
+
+
 @pytest.fixture
-def db(database):
+def db(owner):
     """Clean tables. Use src.db.session_scope() for as many real, separate connections as the test needs."""
-    with app_db.session_scope() as session:
-        # DELETE takes 10 ms and TRUNCATE 150 ms, because that makes new files. `replica` skips the triggers that keep
-        # the audit log append-only, and the order of the foreign keys.
-        session.execute(text("SET LOCAL session_replication_role = replica"))
-        for table in session.scalars(text(
+    with owner.transaction():
+        # DELETE takes 10 ms and TRUNCATE 150 ms, because that makes new files
+        for (table,) in owner.execute(
             "SELECT quote_ident(tablename) FROM pg_tables "
             "WHERE schemaname = 'public' AND tablename NOT IN ('schema_migrations', 'checkpoint_migrations')"
-        )).all():
-            session.execute(text(f"DELETE FROM {table}"))  # noqa: S608
-        session.execute(text("SELECT setval(seqrelid, seqstart, false) FROM pg_sequence"))
+        ).fetchall():
+            owner.execute(f"DELETE FROM {table}")  # noqa: S608
+        owner.execute("SELECT setval(seqrelid, seqstart, false) FROM pg_sequence")
 
 
 @pytest.fixture

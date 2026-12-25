@@ -1,6 +1,7 @@
 """Portable PostgreSQL 17 for development and tests: no Docker, no system install.
 
 Run in apps/api: uv run python ../../scripts/local_db.py start|stop|url
+start and url print the two lines for .env: the role of the api and the worker, and the owner for src.migrate.
 Everything is kept in <repo>/.local-db. The server listens on 127.0.0.1 only and has no password.
 """
 
@@ -67,8 +68,8 @@ def running() -> bool:
     return DATA.exists() and _run("pg_ctl", "-D", str(DATA), "status") == 0
 
 
-def url(database: str = DATABASE) -> str:
-    return f"postgresql+psycopg://postgres@127.0.0.1:{PORT_FILE.read_text()}/{database}"
+def url(database: str = DATABASE, user: str = "postgres") -> str:
+    return f"postgresql+psycopg://{user}@127.0.0.1:{PORT_FILE.read_text()}/{database}"
 
 
 def start() -> str:
@@ -90,15 +91,20 @@ def stop() -> None:
         raise RuntimeError(f"PostgreSQL did not stop, see {ROOT / 'tool.log'}")
 
 
+def _print_env() -> None:
+    print(f"DATABASE_URL={url(user='tradeflow_app')}\nOWNER_DATABASE_URL={url()}")
+
+
 if __name__ == "__main__":
     command = sys.argv[1] if len(sys.argv) == 2 else ""
     if command == "start":
-        print(start())
+        start()
+        _print_env()
     elif command == "stop":
         stop()
     elif command == "url":
         if not running():
             sys.exit("not running; use: start")
-        print(url())
+        _print_env()
     else:
         sys.exit(__doc__)

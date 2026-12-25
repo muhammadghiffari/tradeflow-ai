@@ -19,7 +19,7 @@ const navItems = [
   { href: "/upload", icon: Upload, label: "Upload Docs" },
   { href: "/batches", icon: FileCheck2, label: "Declarations" },
   { href: "/analytics", icon: BarChart3, label: "Analytics" },
-  { href: "/audit", icon: Shield, label: "Audit Trail" },
+  { href: "/audit", icon: Shield, label: "History" },
   { href: "/settings", icon: Settings, label: "Settings" },
 ];
 

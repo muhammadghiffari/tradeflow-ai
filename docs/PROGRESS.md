@@ -119,3 +119,17 @@ Until later tasks: the API has only `/health`, the web app has no working sign-i
 - Deleted: `services/ceisa_client.py`, `services/ceisa_auth.py`. `services/ceisa_svc.py` and `tasks/` went with Task 3.
 - **Not shown**: the real CEISA system. The field names come from the old payload builder and the simulator, not from an official document.
 - **Limit**: when customs answers 4xx without a reason after an attempt that may have arrived, the batch stays `uncertain` until customs gives a clear answer. There is no button to give up such a declaration.
+
+## Task 9, audit log: done
+
+- Migration `20261227_009_app_role.sql`: the role `tradeflow_app` for the api and the worker can only read and add history rows. A trigger refuses UPDATE, DELETE and TRUNCATE for the owner too. Local database, tests, `docker-compose.yml` and `.env.example` use this role.
+- `python -m src.modules.audit.verify`: exit code 0 or 1, prints the first broken row, or the last id and hash.
+- `GET /api/history` and `GET /api/batches/{id}/history`, own company only. The page `/audit` and the batch page show who, when, before and after. The invented blockchain page is gone.
+- New in the history: wrong passwords and locked accounts, when the account exists.
+- Proof (in `apps/api`): `uv run pytest -q` gives `762 passed in 129.15s (0:02:09)`; `uv run ruff check .`: `All checks passed!` `pnpm --filter web typecheck` and `build` pass. All database tests run as `tradeflow_app`.
+- One test walks a batch from upload over a rejection to acceptance and compares the complete list of history rows.
+- Tried on the local database: `src.migrate` applied all files, `verify` printed `In order: 0 rows`, exit code 0.
+- Deleted: `contracts/`, `packages/blockchain`. `blockchain_svc.py` went with Task 3.
+- **Limit**: `verify` cannot find that the newest rows were deleted. Note the last row somewhere else (docs/HUMAN.md).
+- **Not shown**: `docker compose up` (Docker is off); the file was only parsed. The pages were type-checked and built, not opened in a browser.
+- **Change for an existing `.env`**: `DATABASE_URL` needs the role `tradeflow_app`, and `OWNER_DATABASE_URL` is new.

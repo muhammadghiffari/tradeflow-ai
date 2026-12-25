@@ -109,6 +109,17 @@ def test_five_wrong_passwords_lock_for_15_minutes(client, person):
     assert enter(client).status_code == 200
 
 
+def test_wrong_passwords_and_the_lock_are_in_the_history_of_the_company(client, person):
+    for _ in range(7):
+        enter(client, password=WRONG_ONE)
+    enter(client, "nobody@example.test")
+    with session_scope() as session:
+        rows = session.scalars(select(AuditLog).where(AuditLog.action.startswith("sign_in")).order_by(AuditLog.id)).all()
+    assert [row.action for row in rows] == ["sign_in.failed"] * 4 + ["sign_in.locked"]  # a locked account adds no rows
+    assert {(row.company_id, row.user_id, row.actor) for row in rows} == {(person.company_id, None, "unknown person")}
+    assert rows[-1].after == {"email": "op@example.test", "wrong_attempts": 5}
+
+
 def test_parallel_wrong_passwords_are_all_counted_and_never_more_than_five_are_tried(person, monkeypatch):
     tried, real = [], service._matches
     monkeypatch.setattr(service, "_matches", lambda hashed, password: tried.append(hashed) or real(hashed, password))

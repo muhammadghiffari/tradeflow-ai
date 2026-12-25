@@ -50,6 +50,17 @@ def row_hash(row: AuditLog) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def history(session: Session, company_id: uuid.UUID, batch_id: uuid.UUID | None = None, older_than: int | None = None,
+            limit: int = 100) -> list[AuditLog]:
+    """The newest rows of one company, or of one of its batches, newest first."""
+    query = select(AuditLog).where(AuditLog.company_id == company_id).order_by(AuditLog.id.desc()).limit(limit)
+    if batch_id is not None:
+        query = query.where(AuditLog.batch_id == batch_id)
+    if older_than is not None:
+        query = query.where(AuditLog.id < older_than)
+    return list(session.scalars(query))
+
+
 def record(
     session: Session, *, action: str, actor: str, company_id: uuid.UUID, batch_id: uuid.UUID | None = None,
     user_id: uuid.UUID | None = None, before: Any = None, after: Any = None,

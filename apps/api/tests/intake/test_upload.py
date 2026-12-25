@@ -346,15 +346,13 @@ def test_without_sign_in_every_route_answers_401_and_reads_nothing(db, storage):
     assert_nothing_saved(storage)
 
 
-def test_a_database_failure_leaves_no_batch_and_no_job(client, storage):
+def test_a_database_failure_leaves_no_batch_and_no_job(client, storage, owner):
     client = TestClient(app, raise_server_exceptions=False, cookies=client.cookies, headers=client.headers)
-    with session_scope() as session:
-        session.execute(text("ALTER TABLE audit_log ADD CONSTRAINT no_rows CHECK (false)"))
+    owner.execute("ALTER TABLE audit_log ADD CONSTRAINT no_rows CHECK (false)")
     try:
         response = post(client, BL, PL, INVOICE)
     finally:
-        with session_scope() as session:
-            session.execute(text("ALTER TABLE audit_log DROP CONSTRAINT no_rows"))
+        owner.execute("ALTER TABLE audit_log DROP CONSTRAINT no_rows")
 
     assert response.status_code == 500
     with session_scope() as session:

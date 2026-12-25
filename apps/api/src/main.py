@@ -8,6 +8,7 @@ from sqlalchemy import text
 from . import private_mode
 from .config import settings
 from .db import DbSession
+from .modules.audit.routes import router as history
 from .modules.auth.routes import router as auth
 from .modules.auth.service import check_origin
 from .modules.declaration.routes import router as declaration
@@ -26,6 +27,7 @@ app.include_router(extraction)
 app.include_router(validation)
 app.include_router(review)
 app.include_router(declaration)
+app.include_router(history)
 
 
 @app.exception_handler(RequestValidationError)

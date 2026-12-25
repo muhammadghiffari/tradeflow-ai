@@ -523,21 +523,21 @@ def after(function):
     return call
 
 
-@pytest.mark.parametrize("owner,name,how", [
+@pytest.mark.parametrize("module,name,how", [
     (service, "submit", before), (client, "send", before), (client, "send", after), (service, "_save", after),
     (service, "ask_result", before), (client, "ask", before), (client, "ask", after), (service, "ask_result", after),
     (worker, "finish", before), (worker, "finish", after)])
-def test_a_worker_that_is_killed_twice_never_makes_a_second_declaration(case, simulator, monkeypatch, owner, name, how):
+def test_a_worker_that_is_killed_twice_never_makes_a_second_declaration(case, simulator, monkeypatch, module, name, how):
     c = case()
     c.approve()
-    real = getattr(owner, name)
-    if owner is service and name in ("submit", "ask_result"):  # the registry and the graph keep the function itself
+    real = getattr(module, name)
+    if module is service and name in ("submit", "ask_result"):  # the registry and the graph keep the function itself
         monkeypatch.setitem(worker.HANDLERS, "ask_result", lambda *args: service.ask_result(*args))
     for _ in range(2):
-        monkeypatch.setattr(owner, name, how(real))
+        monkeypatch.setattr(module, name, how(real))
         with pytest.raises(Killed):
             drain()
-        monkeypatch.setattr(owner, name, real)
+        monkeypatch.setattr(module, name, real)
     drain()
     assert c.now == (1, "accepted")
     assert (len(simulator._submissions), len(submissions())) == (1, 1)

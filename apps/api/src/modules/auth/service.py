@@ -75,6 +75,11 @@ def sign_in(email: str, password: str) -> tuple[CurrentUser, str] | None:
             .returning(User), execution_options={"synchronize_session": False},
         ).one_or_none()
     if not _matches(user.password_hash if user else _hash_of_nothing(), password) or user is None:
+        if user:
+            with session_scope() as session:
+                audit.record(
+                    session, action="sign_in.locked" if user.locked_until else "sign_in.failed", actor="unknown person",
+                    company_id=user.company_id, after={"email": user.email, "wrong_attempts": user.failed_logins})
         return None
     with session_scope() as session:
         session.execute(update(User).where(User.id == user.id).values(failed_logins=0, locked_until=None))

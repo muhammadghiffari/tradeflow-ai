@@ -21,7 +21,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=REPO / ".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True)
 
-    DATABASE_URL: str  # postgresql+psycopg://...; holds a password, so it has no default
+    DATABASE_URL: str  # postgresql+psycopg://tradeflow_app...; holds a password, so it has no default
+    OWNER_DATABASE_URL: str | None = None  # only for src.migrate; the api and the worker run without it
     VALIDATION_RULES_PATH: str = "packages/db/validation_rules.json"
     # Where the web app is opened, separated by spaces. Only these may change data; https also makes the cookie Secure.
     WEB_ORIGINS: str = "http://localhost:3000 http://127.0.0.1:3000"
@@ -82,9 +83,12 @@ class Settings(BaseSettings):
         if "cloud" in self.OLLAMA_MODEL.lower():
             raise ValueError("private mode: OLLAMA_MODEL is a cloud model, which runs on the servers of Ollama")
         # the database driver is native code that the guard in private_mode.py cannot see
-        hosts = _database_hosts(self.DATABASE_URL)
-        if os.environ.get("PGHOSTADDR") or os.environ.get("PGSERVICE") or not hosts or not all(map(is_local, hosts)):
-            raise ValueError("private mode: DATABASE_URL must name a database on this computer")
+        for name in ("DATABASE_URL", "OWNER_DATABASE_URL"):
+            if (url := getattr(self, name)) is None:
+                continue
+            hosts = _database_hosts(url)
+            if os.environ.get("PGHOSTADDR") or os.environ.get("PGSERVICE") or not hosts or not all(map(is_local, hosts)):
+                raise ValueError(f"private mode: {name} must name a database on this computer")
         if on := [name for name in TRACING if os.environ.get(name, "").lower() not in {"", "0", "false"}]:
             raise ValueError(f"private mode: remove {', '.join(on)}; tracing sends data to LangSmith")
 

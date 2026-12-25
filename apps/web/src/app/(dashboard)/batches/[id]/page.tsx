@@ -1,6 +1,7 @@
 "use client";
 
 import { ApprovalNote } from "@/components/approval-note";
+import { HistoryTable } from "@/components/history-table";
 import {
   type Batch,
   CAN_EDIT,
@@ -64,7 +65,7 @@ export default function BatchPage() {
   };
 
   return (
-    <div className="p-8 space-y-6 max-w-3xl mx-auto">
+    <div className="p-8 space-y-6 max-w-5xl mx-auto">
       <h1 className="text-2xl font-bold text-slate-100">Batch {batchName(id)}</h1>
       {error && (
         <p role="alert" className="text-sm text-red-300">
@@ -128,6 +129,14 @@ export default function BatchPage() {
               {CAN_EDIT.includes(batch.status) ? "Check and approve" : "See the data"}
             </Link>
           )}
+          <section className="space-y-2">
+            <h2 className="font-semibold text-slate-200">History</h2>
+            {/* the key loads it again after every change */}
+            <HistoryTable
+              key={`${batch.status} ${batch.version} ${submission?.updated_at}`}
+              path={`/batches/${id}/history`}
+            />
+          </section>
         </>
       )}
     </div>

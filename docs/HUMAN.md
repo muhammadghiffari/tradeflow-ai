@@ -3,7 +3,7 @@
 Urutan: yang paling cepat dulu. Diisi sambil jalan.
 
 ## Buat akun admin pertama (sekitar 1 menit)
-1. Database harus sudah jalan dan `DATABASE_URL` sudah ada di `.env`.
+1. Database harus sudah jalan. Isi `DATABASE_URL` dan `OWNER_DATABASE_URL` di `.env`. Tanpa Docker: `uv run python ../../scripts/local_db.py start` (di `apps/api`) mencetak kedua baris itu.
 2. Jalankan, lalu ketik kata sandi (12 sampai 200 karakter) saat diminta:
    ```
    cd apps/api
@@ -15,7 +15,7 @@ Urutan: yang paling cepat dulu. Diisi sambil jalan.
 ## Coba Docker sekali (opsional, sekitar 10 menit)
 `docker-compose.yml` sudah lolos cek format, tetapi belum pernah dijalankan karena Docker mati.
 1. Buka Docker Desktop, tunggu sampai siap.
-2. Salin `.env.example` menjadi `.env`, lalu ganti `POSTGRES_PASSWORD` (huruf dan angka saja).
+2. Salin `.env.example` menjadi `.env`, lalu ganti `POSTGRES_PASSWORD` dan `APP_DB_PASSWORD` (huruf dan angka saja, dua yang berbeda).
 3. Di folder repo jalankan `docker compose up -d --build`, lalu `docker compose ps`. `db` dan `api` harus `healthy`.
 4. Selesai: `docker compose down`.
 
@@ -38,3 +38,9 @@ Belum pernah dijalankan dengan model asli, karena Ollama tidak terpasang di sini
 6. Hasil dan waktunya tersimpan di `docs/evidence/ollama-<tanggal>.json`. Ulangi untuk `packing_list` dan `invoice`.
 7. Kalau muncul `provider_timeout`, naikkan `EXTRACTION_TIMEOUT` di `.env` (dalam detik, bawaannya 300). Kalau muncul `provider_error`, cek Ollama terbuka dan modelnya sudah diunduh (`ollama list`).
 8. Kalau mau kembali ke data contoh: ubah menjadi `EXTRACTION_PROVIDER=stub`.
+
+## Simpan bukti riwayat di luar database (sekitar 1 menit, misalnya tiap minggu)
+Riwayat yang diubah atau dihapus di tengah pasti ketahuan. Kalau baris paling baru yang dihapus, itu hanya ketahuan dengan catatan di luar.
+1. Di `apps/api` jalankan `uv run python -m src.modules.audit.verify`.
+2. Salin baris `Last row: ...` ke tempat lain, misalnya email ke diri sendiri.
+3. Kalau nanti ada keraguan, bandingkan catatan itu dengan nomor (`id`) dan kode (`hash`) di tabel `audit_log`. Kalau barisnya tidak ada atau kodenya beda, riwayat pernah diubah.

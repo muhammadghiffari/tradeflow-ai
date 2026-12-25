@@ -237,13 +237,13 @@ def test_a_crash_between_two_documents_keeps_the_answers_that_are_there(upload, 
     assert client.get(batch).json()["status"] == "needs_review"
 
 
-def test_a_late_second_run_does_not_touch_what_a_person_edited(upload):
+def test_a_late_second_run_does_not_touch_what_a_person_edited(upload, owner):
     client, batch = upload(fixture_set("CIPL_HappyPath_CDP_01", HAPPY))
     run_worker()
     with session_scope() as session:
         session.execute(text("UPDATE fields SET value = '\"EDITED\"', status = 'edited' WHERE key = 'vessel_name'"))
-        session.execute(text("DELETE FROM checkpoints"))  # as if the graph never noted its steps
         session.execute(update(Job).values(status="queued"))
+    owner.execute("DELETE FROM checkpoints")  # as if the graph never noted its steps
 
     run_worker()
 
