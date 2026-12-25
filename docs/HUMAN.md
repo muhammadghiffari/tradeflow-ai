@@ -2,7 +2,6 @@
 
 Urutan: yang paling cepat dulu. Waktu di sini adalah perkiraan untuk kamu.
 
-
 ## Buat akun admin pertama (sekitar 1 menit)
 Tidak perlu untuk demo: `demo.py` membuat akunnya sendiri.
 1. Database harus sudah jalan. Isi `DATABASE_URL` dan `OWNER_DATABASE_URL` di `.env`. Tanpa Docker: `uv run python ../../scripts/local_db.py start` (di `apps/api`) mencetak kedua baris itu.
@@ -19,6 +18,9 @@ Riwayat yang diubah atau dihapus di tengah pasti ketahuan. Kalau baris paling ba
 1. Di `apps/api` jalankan `uv run python -m src.modules.audit.verify`.
 2. Salin baris `Last row: ...` ke tempat lain, misalnya email ke diri sendiri.
 3. Kalau nanti ada keraguan, bandingkan catatan itu dengan nomor (`id`) dan kode (`hash`) di tabel `audit_log`. Kalau barisnya tidak ada atau kodenya beda, riwayat pernah diubah.
+
+## Bersihkan `.mcp.json` (sekitar 2 menit)
+File ini menyalakan alat bantu Supabase, Linear, Sentry, Vercel dan PostHog, padahal proyek ini tidak memakainya lagi. Tiap alat mengunduh paket dari internet dan menerima kunci aksesmu. Hapus semua bagian selain `github`, lalu commit.
 
 ## Putuskan nasib 8 PDF formulir pelayaran (sekitar 5 menit)
 Di `eval/fixtures/` ada 8 PDF (Cordelia, Evergreen, Hapag, MSC, Maersk). Hak pakainya tidak jelas, tetapi file itu sudah ada di repo GitHub kamu. Demo tidak memakainya, dan ada tes yang menjaganya. Saya tidak menghapusnya.
