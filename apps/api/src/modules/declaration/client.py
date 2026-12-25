@@ -5,6 +5,7 @@ declaration, so nobody may be told that it was refused.
 """
 
 import asyncio
+import re
 import ssl
 from dataclasses import dataclass
 from functools import lru_cache
@@ -28,18 +29,20 @@ class Answer:
 
 
 def send(payload: dict[str, Any]) -> Answer:
-    """received | rejected | refused | unreached | unclear"""
+    """received | rejected | refused | unreached | unclear. After an unclear call a rejection can also mean "I already
+    have this number", so the caller asks then what customs has."""
     status, body, problem = _ask("POST", "/openapi/document", payload)
     if problem:
         return problem
     about_ours = body.get("ajuNumber") == payload["ajuNumber"]
-    if 200 <= status < 300 and about_ours and body.get("nomorBl", payload.get("nomorBl")) != payload.get("nomorBl"):
-        return Answer("refused", "Customs already has another declaration with this application number. "
-                                 "Save a field again and approve: the new version gets a new number.")
+    if 200 <= status < 300 and about_ours and _another(body.get("nomorBl"), payload.get("nomorBl")):
+        return Answer("unclear", f"Customs shows another B/L number for this application number: {body['nomorBl']}.")
     if 200 <= status < 300 and about_ours:
         return Answer("received", body=body)
     if status == 422 and body.get("status") == "REJECTED" and (about_ours or "ajuNumber" not in body):
-        return _rejected(body)
+        if not _repaired_by_customs(body):
+            return _rejected(body)
+        return Answer("received", body=body) if about_ours else _unclear(status)
     if 400 <= status < 500 and status not in {408, 425, 429} and "ajuNumber" not in body:
         return Answer("refused", f"Customs refused the request (HTTP {status}) without a reason that can be read.")
     return _unclear(status)
@@ -56,9 +59,11 @@ def ask(aju: str) -> Answer:
         return _unclear(status)
     if body.get("status") == "ACCEPTED":
         return Answer("accepted", body=body)
-    # customs repairs this one by itself and may still accept it, so a corrected version would be a second declaration
-    final = body.get("errorClassification") != "AUTO_RECOVERABLE"
-    return _rejected(body) if body.get("status") == "REJECTED" and final else Answer("waiting", "The check is not finished yet.")
+    if body.get("status") != "REJECTED":
+        return Answer("waiting", "The check is not finished yet.")
+    if _repaired_by_customs(body):
+        return Answer("waiting", f"Customs said that it repairs this by itself: {_rejected(body).reason}.")
+    return _rejected(body)
 
 
 def _ask(method: str, path: str, payload: dict | None = None) -> tuple[int, dict[str, str], Answer | None]:
@@ -90,13 +95,27 @@ def _call(method: str, path: str, payload: dict | None = None) -> httpx.Response
     return asyncio.run(_exchange(method, settings.CEISA_BASE_URL.rstrip("/") + path, payload))
 
 
+def _repaired_by_customs(body: dict[str, str]) -> bool:
+    """Customs may still accept this one, so a corrected version would be a second declaration."""
+    return body.get("errorClassification") == "AUTO_RECOVERABLE"
+
+
+def _another(said: str | None, sent: str | None) -> bool:
+    """A B/L number with other letters or digits. Another way of writing, or none, says nothing."""
+    said, sent = (re.sub(r"[\W_]", "", text or "").upper() for text in (said, sent))
+    return bool(said) and said != sent
+
+
 async def _exchange(method: str, url: str, payload: dict | None) -> httpx.Response:
     # httpx only limits the wait between bytes, so the whole call has a limit too. It is longer than the one of httpx:
     # that one tells apart whether customs was reached.
     async with asyncio.timeout(2 * settings.CEISA_TIMEOUT):
         # trust_env=False: a proxy variable would send the declaration to that proxy. Redirects are not followed.
         async with httpx.AsyncClient(timeout=settings.CEISA_TIMEOUT, trust_env=False, verify=_certificates()) as http:
-            async with http.stream(method, url, json=payload) as response:
+            # not packed: a small packed answer can become a huge one in memory
+            async with http.stream(method, url, json=payload, headers={"Accept-Encoding": "identity"}) as response:
+                if response.headers.get("Content-Encoding", "identity") != "identity":
+                    raise httpx.DecodingError("a packed answer")
                 content = b""
                 async for part in response.aiter_bytes():
                     content += part

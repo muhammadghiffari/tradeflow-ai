@@ -114,7 +114,10 @@ def test_the_graph_ends_after_the_submission_and_again_for_the_next_version(case
     c.approve(2)
     drain()
     with PostgresSaver.from_conn_string(psycopg_url(settings.DATABASE_URL)) as saver:
-        states = [graph._flow.compile(checkpointer=saver).get_state(graph._config(f"{c.id}:{r.id}")) for r in reviews()]
+        with session_scope() as session:
+            threads = [f"{job.id}:1" for job in session.scalars(
+                select(Job).where(Job.kind == "submit").order_by(Job.created_at))]
+        states = [graph._flow.compile(checkpointer=saver).get_state(graph._config(thread)) for thread in threads]
     assert [(state.next, state.values["review_id"]) for state in states] == [((), str(r.id)) for r in reviews()]
 
 

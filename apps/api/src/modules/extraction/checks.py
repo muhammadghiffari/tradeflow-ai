@@ -72,7 +72,7 @@ _CURRENCY = re.compile(rf"(?<![A-Z])(?:{'|'.join(CURRENCIES)}|US\$)(?![A-Z])")
 _CONTAINER = re.compile(r"(?<![A-Za-z0-9])(?!SEAL|TELP)([A-Z]{4}[\s-]?[0-9]{3}[\s-]?[0-9]{3}[\s-]?[0-9])(?![0-9])")
 
 
-# Letters that show nothing, and NUL, which PostgreSQL cannot store
+# What counts as a letter but shows nothing, and NUL, which PostgreSQL cannot store
 _UNSEEN = dict.fromkeys(map(ord, "\x00\u115f\u1160\u2800\u3164\uffa0"))
 
 
@@ -196,7 +196,7 @@ def _texts(key: str, raw: Any) -> list[str]:
         text = " ".join(str(item).translate(_UNSEEN).encode("utf-8", "replace").decode().split())
         if len(text) > MAX_LENGTH:
             raise _Bad("wrong_type")
-        if text and text.casefold() not in {"null", "none", "n/a", "-"}:
+        if any(map(str.isalnum, text)) and text.casefold() not in {"null", "none", "n/a"}:
             texts.append(text)
     if not texts:
         raise _Bad("missing")

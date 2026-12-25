@@ -103,6 +103,24 @@ It did not write the code, worked in its own copy, and had to prove each break w
 
 4, 10, 11 and 12 were forced by the test: they need direct access to the database, a simulator that is told to behave so, or a very rare chance.
 
+### Second round: the same reviewer attacked the fixes
+
+Six of the twelve fixes were too narrow, one of them made a new problem, and one older problem came up. All nine are fixed. The tests are in `apps/api/tests/test_attack2.py` (`test_again_...` failed before, 14 cases). Nobody attacked these last fixes again: that is a limit of this audit.
+
+| | What still went wrong | Fix |
+|---|---|---|
+| A | New, from fix 12: customs wrote our B/L number without dashes, and we called an accepted declaration refused | Only letters and digits are compared, and a real difference is unclear, never refused |
+| B | A rejection at the sending that customs repairs by itself was final | It is waited for there too |
+| C | After an unclear call, "number already used" was believed | We first ask customs what it has |
+| D | A late worker could end the flow of a new attempt, and nothing was sent | Every attempt has its own place in the flow |
+| E | While waiting for the repair, the reason of customs was lost | The reason is shown |
+| F | A packed answer of 6 KB became 400 MB in memory | Packed answers are not asked for and not opened |
+| G | Other invisible letters were still accepted | A text needs at least one letter or digit |
+| H | A cancelled approval could be revived in the database | The history must not say that it was cancelled |
+| I | One odd history row could still stop all approvals | The database accepts only a row that follows the last one |
+
+A, B, C, E and F need a customs server that answers so; ours does not. D needs two workers in a short moment. H and I need the database password of the api.
+
 **Open, not proven or accepted:**
 - The same three papers uploaded twice make two declarations. There is no check for this.
 - If the last step for a dead job fails too, the batch could stay in "Being submitted". Nobody reproduced it.

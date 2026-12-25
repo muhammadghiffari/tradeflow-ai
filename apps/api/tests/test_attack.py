@@ -223,19 +223,15 @@ def test_broke_data_and_hash_changed_together_although_the_history_knows_better(
 
 def test_broke_the_number_of_a_stranger_counts_as_ours(case, simulator, monkeypatch):
     """The number is random and only unique in our own database; another installation can have used it."""
-    numbers = [7, 8]
-    monkeypatch.setattr(service.secrets, "randbelow", lambda _: numbers.pop(0))
+    monkeypatch.setattr(service.secrets, "randbelow", lambda _: 7)
     aju = f"050100{service.datetime.now(service.UTC):%y%m}00000007"
     httpx.post(simulator.url + "/openapi/document", trust_env=False, json={"ajuNumber": aju, "nomorBl": "OF-A-STRANGER"})
     c = case()
     c.approve()
     drain()
     [record] = simulator._submissions.values()
-    assert c.now[1] == "failed", f"we show {c.now[1]}, customs holds B/L {record['nomorBl']}"
-    c.edit("NEW SHIP")
-    c.approve(2)
-    drain()
-    assert (c.now[1], len(simulator._submissions)) == ("accepted", 2)  # with a number of its own
+    assert c.now[1] == "uncertain", f"we show {c.now[1]}, customs holds B/L {record['nomorBl']}"
+    assert "OF-A-STRANGER" in submissions()[0].reason
 
 
 def test_broke_one_odd_history_row_stops_every_approval(case):

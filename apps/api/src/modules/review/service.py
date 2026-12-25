@@ -135,10 +135,11 @@ def get(session: Session, review_id: uuid.UUID) -> Review:
 
 
 def approved_in_history(session: Session, review: Review) -> bool:
-    """Does the history say that this review was approved with this SHA-256, and only with this one?"""
+    """Does the history say that this review was approved with this SHA-256, and not cancelled later?"""
     noted = [row.after["data_sha256"] for row in audit.of_action(session, review.batch_id, "review.approved")
              if row.after["review_id"] == str(review.id)]
-    return noted == [review.data_sha256]
+    cancelled = [row.before["review_id"] for row in audit.of_action(session, review.batch_id, "review.cancelled")]
+    return noted == [review.data_sha256] and str(review.id) not in cancelled
 
 
 def lock(session: Session, review_id: uuid.UUID) -> tuple[intake.Batch, Review]:

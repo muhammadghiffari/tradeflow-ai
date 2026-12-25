@@ -90,3 +90,6 @@ One line each. Newest at the bottom. "Owner" means the owner's written instructi
 - D86 Before sending, the approved SHA-256 must also stand in the history. The api role may not choose the number of a history row.
 - D87 New rules CV013 and CV014: another importer on one of the papers blocks, another exporter only warns. A trading company between buyer and maker is normal, but the importer is the one who declares.
 - D88 A JSON body is cut off at 1 MB before the sign-in is checked, an answer of customs at 1 MB and at twice `CEISA_TIMEOUT`.
+- D89 Corrects D83: the thread belongs to one attempt of one job, not to an approval, because a late worker could also end a retry of the same approval.
+- D90 Corrects D85: after an unclear call any rejection is checked by asking customs for its status first; it counts only when customs does not know the number. Another B/L number in an answer is unclear, never refused.
+- D91 A trigger lets only a history row in that follows the last one (migration 011). It needs no extra lock: `record` already takes one.

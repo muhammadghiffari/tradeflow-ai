@@ -66,7 +66,20 @@ def submit(review_id: uuid.UUID) -> None:
         submission.status = "uncertain"  # from here on, also when this process is killed
         call = _count(submission)
         _record(session, batch, "attempt", {"aju": submission.aju, "attempt": call, "data_sha256": data_sha256})
-    _save(review_id, call, client.send(payload), may_have_it)
+    answer = client.send(payload)
+    if answer.kind == "rejected" and may_have_it:
+        answer = _what_customs_has(payload["ajuNumber"], answer)
+    _save(review_id, call, answer, may_have_it)
+
+
+def _what_customs_has(aju: str, rejected: client.Answer) -> client.Answer:
+    """Is the declaration of an earlier, unclear call there? Only when customs does not know it, the rejection counts."""
+    found = client.ask(aju)
+    if found.kind == "forgotten":
+        return rejected
+    if found.kind in {"accepted", "rejected"}:
+        return found
+    return client.Answer("received" if found.kind == "waiting" else "unclear", found.reason)
 
 
 def ask_result(session: Session, job: jobs.Job) -> None:
@@ -139,9 +152,6 @@ def _save(review_id: uuid.UUID, call: int, answer: client.Answer, may_have_it: b
         batch, _, submission = _open(session, review_id)
         if submission is None or submission.calls != call:
             return  # another worker went on
-        if answer.kind == "rejected" and may_have_it and "ajuNumber" not in answer.body:
-            # it can mean "I already have this number": then a corrected version would be a second declaration
-            answer = client.Answer("unclear", f"Customs did not say which declaration it refused: {answer.reason}")
         asking, reason = submission.status == "received", answer.reason
         submission.response = answer.body or submission.response
         submission.reason, submission.updated_at = reason, func.now()
