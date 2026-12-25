@@ -43,7 +43,11 @@ def test_api_and_worker_use_the_role_without_rights(db):
         )).one() == (False, False, False, False)
         assert session.scalars(text(
             "SELECT privilege_type FROM information_schema.table_privileges "
-            "WHERE table_name = 'audit_log' AND grantee = 'tradeflow_app' ORDER BY 1")).all() == ["INSERT", "SELECT"]
+            "WHERE table_name = 'audit_log' AND grantee = 'tradeflow_app'")).all() == ["SELECT"]
+        assert set(session.scalars(text(  # the database gives the number
+            "SELECT column_name FROM information_schema.column_privileges "
+            "WHERE table_name = 'audit_log' AND grantee = 'tradeflow_app' AND privilege_type = 'INSERT'"
+        ))) == {column.name for column in AuditLog.__table__.columns} - {"id"}
 
 
 @pytest.mark.parametrize("sql", [

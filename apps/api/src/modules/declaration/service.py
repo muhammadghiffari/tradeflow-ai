@@ -53,7 +53,9 @@ def submit(review_id: uuid.UUID) -> None:
         if submission is None or submission.status not in {"queued", "uncertain"}:
             return
         try:
-            if review.data_sha256(approved.data) != approved.data_sha256:
+            data_sha256 = review.data_sha256(approved.data)
+            # the history can be added to, but not changed, so it also shows data and code that were changed together
+            if data_sha256 != approved.data_sha256 or not review.approved_in_history(session, approved):
                 raise PayloadRefused("The approved data was changed after the approval, so it is not sent. "
                                      "Check the fields and approve again.")
             submission.payload = payload = build(approved.data, submission.aju)
@@ -63,7 +65,7 @@ def submit(review_id: uuid.UUID) -> None:
         may_have_it = submission.status == "uncertain"
         submission.status = "uncertain"  # from here on, also when this process is killed
         call = _count(submission)
-        _record(session, batch, "attempt", {"aju": submission.aju, "attempt": call, "data_sha256": approved.data_sha256})
+        _record(session, batch, "attempt", {"aju": submission.aju, "attempt": call, "data_sha256": data_sha256})
     _save(review_id, call, client.send(payload), may_have_it)
 
 
@@ -137,6 +139,9 @@ def _save(review_id: uuid.UUID, call: int, answer: client.Answer, may_have_it: b
         batch, _, submission = _open(session, review_id)
         if submission is None or submission.calls != call:
             return  # another worker went on
+        if answer.kind == "rejected" and may_have_it and "ajuNumber" not in answer.body:
+            # it can mean "I already have this number": then a corrected version would be a second declaration
+            answer = client.Answer("unclear", f"Customs did not say which declaration it refused: {answer.reason}")
         asking, reason = submission.status == "received", answer.reason
         submission.response = answer.body or submission.response
         submission.reason, submission.updated_at = reason, func.now()

@@ -84,3 +84,9 @@ One line each. Newest at the bottom. "Owner" means the owner's written instructi
 - D80 `turbo` is removed. There is one JavaScript app, so it had nothing to order, and it reports usage to its maker by default.
 - D81 No tag `v6.0.0`: the final test, R13, CI, the public demo and the video are open. The owner sets it when they are done.
 - D82 The 8 carrier PDFs stay in `eval/fixtures`, because deleting them is the owner's decision (docs/HUMAN.md). `tests/test_demo.py` fails when the demo knows one of them.
+- D83 Corrects D62: the submission runs in a LangGraph thread of its own for each approval. With one thread for a batch, two workers could mix up a cancelled and a new approval, and the new one was never sent.
+- D84 A batch that is still being read has version 0, so version 1 always means data that a person can see.
+- D85 A rejection without our application number after an unclear attempt is unclear too (D59). A rejection that customs calls `AUTO_RECOVERABLE` is waited for, because customs may still accept it; before, a person could send a second one.
+- D86 Before sending, the approved SHA-256 must also stand in the history. The api role may not choose the number of a history row.
+- D87 New rules CV013 and CV014: another importer on one of the papers blocks, another exporter only warns. A trading company between buyer and maker is normal, but the importer is the one who declares.
+- D88 A JSON body is cut off at 1 MB before the sign-in is checked, an answer of customs at 1 MB and at twice `CEISA_TIMEOUT`.

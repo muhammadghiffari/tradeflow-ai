@@ -1,7 +1,7 @@
 {
   "version": "3.0.0",
   "last_updated": "2026-12-25",
-  "description": "Rules CV001-CV012 of modules/validation. Read again for every check, so a change needs no restart. Fields are the extracted keys; a rule looks at every document that has the key. type: regex (each value, after removing the characters in `ignore`, must match completely), sum (total = the fields added up), same_number, same_value. tolerance_pct is a percentage of the larger number. severity: ERROR blocks approval, WARNING is only shown. The description ends the message that the user reads.",
+  "description": "Rules CV001-CV014 of modules/validation. Read again for every check, so a change needs no restart. Fields are the extracted keys; a rule looks at every document that has the key. type: regex (each value, after removing the characters in `ignore`, must match completely), sum (total = the fields added up), same_number, same_value. tolerance_pct is a percentage of the larger number. severity: ERROR blocks approval, WARNING is only shown. The description ends the message that the user reads.",
   "rules": [
     {
       "id": "CV001",
@@ -126,6 +126,24 @@
       "type": "same_value",
       "fields": ["container_numbers"],
       "severity": "ERROR"
+    },
+    {
+      "id": "CV013",
+      "name": "Importer match",
+      "description": "The importer must be the same company on every document, because the declaration takes the name from the bill of lading and the NPWP and NIB from the invoice. Capital letters, spaces and punctuation do not count.",
+      "active": true,
+      "type": "same_value",
+      "fields": ["importer_name"],
+      "severity": "ERROR"
+    },
+    {
+      "id": "CV014",
+      "name": "Exporter match",
+      "description": "The exporter is usually the same company on every document. A trading company in between can be a reason.",
+      "active": true,
+      "type": "same_value",
+      "fields": ["exporter_name"],
+      "severity": "WARNING"
     }
   ]
 }

@@ -2,11 +2,12 @@
 
 from typing import Literal
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import text
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from . import private_mode
 from .config import settings
@@ -23,7 +24,34 @@ from .modules.validation.routes import router as validation
 if settings.private:
     private_mode.install(settings.service_hosts)
 
+MAX_JSON = 1024 * 1024
+
+
+class SmallBodies:
+    """FastAPI reads a JSON body before it looks at the origin and the session, so a stranger could fill the memory.
+    The upload is the exception: it signs in first and has its own limit (modules/intake/routes.py)."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["path"] == "/api/batches":
+            return await self.app(scope, receive, send)
+        size = 0
+
+        async def limited() -> Message:
+            nonlocal size
+            message = await receive()
+            size += len(message.get("body", b""))
+            if size > MAX_JSON:
+                raise HTTPException(413, "The request is too large.")
+            return message
+
+        await self.app(scope, limited, send)
+
+
 app = FastAPI(title="TradeFlow AI API", version="6.0.0", dependencies=[Depends(check_origin)])
+app.add_middleware(SmallBodies)
 app.include_router(auth)
 app.include_router(intake)
 app.include_router(extraction)

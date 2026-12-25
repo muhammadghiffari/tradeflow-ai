@@ -45,7 +45,7 @@ def parse_number(text: str) -> ParsedNumber:
     whole, fraction = token.rsplit(decimal_mark, 1)
     if len(marks) == 1:
         # "1.234" may be 1234 or 1.234; documents use both, so read thousands and ask a person
-        if not spaced and len(fraction) == 3 and re.fullmatch(r"[1-9][0-9]{0,2}", whole):
+        if not spaced and len(fraction) == 3 and re.fullmatch(r"0*[1-9][0-9]{0,2}", whole):
             return ParsedNumber(Decimal(whole + fraction), True)
     elif spaced or not re.fullmatch(rf"[0-9]{{1,3}}(?:\{marks[0]}[0-9]{{3}})+", whole):
         return ParsedNumber(None, True)

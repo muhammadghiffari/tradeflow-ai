@@ -16,6 +16,7 @@ from src.modules.extraction.numbers import parse_number
     ("0.585", "0.585", False), ("1234.567", "1234.567", False), ("Rp.500", "500", False),
     # unsafe: something numeric is there, but no value may be taken from it
     ("13.600.00", None, True), ("1,23.45", None, True), ("12%", None, True),
+    ("016.250", "16250", True), ("0.500", "0.500", False),
     ("(500)", None, False), ("(1.250,50)", None, False), ("USD (500.00)", None, False),
     ("\u2212500", None, False), ("\u2013 12.500,75", None, False),
     ("480 CTNS / 3 PALLETS", None, True), ("42 1", None, True), (".5", None, True),

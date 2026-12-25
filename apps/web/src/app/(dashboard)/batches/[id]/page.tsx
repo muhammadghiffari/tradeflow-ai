@@ -170,7 +170,9 @@ export default function BatchPage() {
             </section>
             <section className="space-y-3">
               <h2>Approval</h2>
-              <p className="text-sm">The data is now at version {batch.version}.</p>
+              {batch.version > 0 && (
+                <p className="text-sm">The data is now at version {batch.version}.</p>
+              )}
               <ApprovalNote review={review} />
               {submission && (
                 <dl className="space-y-1 text-sm">

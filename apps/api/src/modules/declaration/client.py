@@ -4,6 +4,7 @@ An answer only counts when it names our application number (AJU). Everything els
 declaration, so nobody may be told that it was refused.
 """
 
+import asyncio
 import ssl
 from dataclasses import dataclass
 from functools import lru_cache
@@ -15,7 +16,8 @@ from ...config import settings
 from ..extraction import service as extraction
 
 _KEPT = ("ajuNumber", "status", "submissionId", "ceiSaReference", "beaNumber", "errorCode", "errorMessage",
-         "errorClassification", "message")
+         "errorClassification", "message", "nomorBl")
+_MAX_ANSWER = 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -31,6 +33,9 @@ def send(payload: dict[str, Any]) -> Answer:
     if problem:
         return problem
     about_ours = body.get("ajuNumber") == payload["ajuNumber"]
+    if 200 <= status < 300 and about_ours and body.get("nomorBl", payload.get("nomorBl")) != payload.get("nomorBl"):
+        return Answer("refused", "Customs already has another declaration with this application number. "
+                                 "Save a field again and approve: the new version gets a new number.")
     if 200 <= status < 300 and about_ours:
         return Answer("received", body=body)
     if status == 422 and body.get("status") == "REJECTED" and (about_ours or "ajuNumber" not in body):
@@ -51,7 +56,9 @@ def ask(aju: str) -> Answer:
         return _unclear(status)
     if body.get("status") == "ACCEPTED":
         return Answer("accepted", body=body)
-    return _rejected(body) if body.get("status") == "REJECTED" else Answer("waiting", "The check is not finished yet.")
+    # customs repairs this one by itself and may still accept it, so a corrected version would be a second declaration
+    final = body.get("errorClassification") != "AUTO_RECOVERABLE"
+    return _rejected(body) if body.get("status") == "REJECTED" and final else Answer("waiting", "The check is not finished yet.")
 
 
 def _ask(method: str, path: str, payload: dict | None = None) -> tuple[int, dict[str, str], Answer | None]:
@@ -60,7 +67,7 @@ def _ask(method: str, path: str, payload: dict | None = None) -> tuple[int, dict
         response = _call(method, path, payload)
     except (httpx.ConnectError, httpx.ConnectTimeout, httpx.UnsupportedProtocol, httpx.InvalidURL):
         return 0, {}, Answer("unreached", "Customs could not be reached.")
-    except httpx.HTTPError as error:
+    except (httpx.HTTPError, TimeoutError) as error:
         return 0, {}, Answer("unclear", f"The connection to customs broke ({type(error).__name__}).")
     try:
         body = response.json()
@@ -80,9 +87,22 @@ def _certificates() -> ssl.SSLContext:
 
 
 def _call(method: str, path: str, payload: dict | None = None) -> httpx.Response:
-    # trust_env=False: a proxy variable would send the declaration to that proxy. Redirects are not followed.
-    with httpx.Client(timeout=settings.CEISA_TIMEOUT, trust_env=False, verify=_certificates()) as http:
-        return http.request(method, settings.CEISA_BASE_URL.rstrip("/") + path, json=payload)
+    return asyncio.run(_exchange(method, settings.CEISA_BASE_URL.rstrip("/") + path, payload))
+
+
+async def _exchange(method: str, url: str, payload: dict | None) -> httpx.Response:
+    # httpx only limits the wait between bytes, so the whole call has a limit too. It is longer than the one of httpx:
+    # that one tells apart whether customs was reached.
+    async with asyncio.timeout(2 * settings.CEISA_TIMEOUT):
+        # trust_env=False: a proxy variable would send the declaration to that proxy. Redirects are not followed.
+        async with httpx.AsyncClient(timeout=settings.CEISA_TIMEOUT, trust_env=False, verify=_certificates()) as http:
+            async with http.stream(method, url, json=payload) as response:
+                content = b""
+                async for part in response.aiter_bytes():
+                    content += part
+                    if len(content) > _MAX_ANSWER:
+                        raise httpx.ReadError("the answer is too long")
+                return httpx.Response(response.status_code, content=content)
 
 
 def _rejected(body: dict[str, str]) -> Answer:

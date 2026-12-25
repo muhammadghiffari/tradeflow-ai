@@ -83,7 +83,8 @@ def create_batch(session: Session, user: CurrentUser, uploads: Sequence[tuple[st
             storage.keep(folder / document.doc_type, sha256)
 
     in_order = sorted(documents.values(), key=lambda document: document.doc_type)  # as a later read gives them
-    batch = Batch(company_id=user.company_id, created_by=user.id, documents=in_order)
+    # version 0 has no data yet; the first one that a person can approve is 1
+    batch = Batch(company_id=user.company_id, created_by=user.id, version=0, documents=in_order)
     session.add(batch)
     session.flush()
     jobs.enqueue(session, "extract", {"batch_id": str(batch.id)}, f"extract:{batch.id}")

@@ -61,6 +61,10 @@ def history(session: Session, company_id: uuid.UUID, batch_id: uuid.UUID | None 
     return list(session.scalars(query))
 
 
+def of_action(session: Session, batch_id: uuid.UUID, action: str) -> list[AuditLog]:
+    return list(session.scalars(select(AuditLog).where(AuditLog.batch_id == batch_id, AuditLog.action == action)))
+
+
 def record(
     session: Session, *, action: str, actor: str, company_id: uuid.UUID, batch_id: uuid.UUID | None = None,
     user_id: uuid.UUID | None = None, before: Any = None, after: Any = None,

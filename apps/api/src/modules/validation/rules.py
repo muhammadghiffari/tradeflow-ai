@@ -3,12 +3,11 @@
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 from typing import Any
 
 from ..extraction import service as extraction
-from ..extraction.numbers import parse_number
 from ..intake import service as intake
 
 _NAMES = {"bl_number": "B/L number", "cif_value": "CIF value", "container_numbers": "container number",
@@ -106,8 +105,12 @@ def _value(batch: BatchData, ref: FieldRef) -> Any:
 
 
 def _number(batch: BatchData, ref: FieldRef) -> Decimal | None:
-    number = parse_number(_value(batch, ref) or "")
-    return None if number.ambiguous else number.value
+    """The value is stored in one fixed form, "16250.5" or "480 CTNS". It is not read as printed text again: a stored
+    16.250 is what the declaration sends, so the rules must compare exactly that."""
+    try:
+        return Decimal(str(_value(batch, ref) or "").split(" ")[0])
+    except InvalidOperation:
+        return None
 
 
 def _comparable(batch: BatchData, ref: FieldRef) -> Any:

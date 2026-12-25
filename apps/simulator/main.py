@@ -95,6 +95,7 @@ async def submit_pib(request: Request) -> JSONResponse:
             "status": known["status"],
             "ajuNumber": aju_number,
             "submissionId": known["submissionId"],
+            "nomorBl": known["nomorBl"],  # so that the sender can see whose declaration this is
             "message": "Dokumen PIB sudah diterima sebelumnya",
         })
 
@@ -123,6 +124,7 @@ async def submit_pib(request: Request) -> JSONResponse:
             status_code=422,
             content={
                 "status": "REJECTED",
+                "ajuNumber": aju_number,
                 "errorCode": "E_PIB_001",
                 "errorMessage": f"Kode HS tidak valid: {unknown} tidak ditemukan dalam BTKI",
                 "errorClassification": "OPERATOR_REQUIRED",

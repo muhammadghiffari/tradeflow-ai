@@ -72,6 +72,10 @@ _CURRENCY = re.compile(rf"(?<![A-Z])(?:{'|'.join(CURRENCIES)}|US\$)(?![A-Z])")
 _CONTAINER = re.compile(r"(?<![A-Za-z0-9])(?!SEAL|TELP)([A-Z]{4}[\s-]?[0-9]{3}[\s-]?[0-9]{3}[\s-]?[0-9])(?![0-9])")
 
 
+# Letters that show nothing, and NUL, which PostgreSQL cannot store
+_UNSEEN = dict.fromkeys(map(ord, "\x00\u115f\u1160\u2800\u3164\uffa0"))
+
+
 class _Bad(Exception):  # noqa: N818
     """No safe value; the text is the reason."""
 
@@ -189,7 +193,7 @@ def _texts(key: str, raw: Any) -> list[str]:
             raise _Bad("wrong_type")
         if (isinstance(item, float) and not math.isfinite(item)) or (isinstance(item, int) and abs(item) >= 10**30):
             raise _Bad("wrong_type")
-        text = " ".join(str(item).replace("\x00", "").encode("utf-8", "replace").decode().split())
+        text = " ".join(str(item).translate(_UNSEEN).encode("utf-8", "replace").decode().split())
         if len(text) > MAX_LENGTH:
             raise _Bad("wrong_type")
         if text and text.casefold() not in {"null", "none", "n/a", "-"}:

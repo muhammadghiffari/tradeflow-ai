@@ -127,6 +127,7 @@ def _finish(session: Session, batch: intake.Batch, fields: dict[tuple[uuid.UUID,
             update(Field).where(Field.document_id == document_id, Field.key == key)
             .values(**field, status=status, updated_at=func.now()))
         after[types[document_id]][key] = {"value": field["value"], "status": status, "reason": field["reason"]}
+    batch.version += 1
     intake.set_status(batch, "needs_review")
     audit.record(
         session, action=action, actor="worker", company_id=batch.company_id, batch_id=batch.id,

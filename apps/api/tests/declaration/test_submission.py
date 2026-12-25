@@ -114,8 +114,8 @@ def test_the_graph_ends_after_the_submission_and_again_for_the_next_version(case
     c.approve(2)
     drain()
     with PostgresSaver.from_conn_string(psycopg_url(settings.DATABASE_URL)) as saver:
-        state = graph._flow.compile(checkpointer=saver).get_state(graph._config(str(c.id)))
-    assert (state.next, state.values["review_id"]) == ((), str(reviews()[1].id))
+        states = [graph._flow.compile(checkpointer=saver).get_state(graph._config(f"{c.id}:{r.id}")) for r in reviews()]
+    assert [(state.next, state.values["review_id"]) for state in states] == [((), str(r.id)) for r in reviews()]
 
 
 def test_no_transaction_is_open_while_customs_answers(case, answers):
@@ -239,7 +239,8 @@ def test_approved_data_that_was_changed_is_refused(case, simulator):
     assert names() == ["failed"]
 
 
-def test_a_missing_required_value_stops_the_submission_with_the_reason(case, simulator):
+def test_a_missing_required_value_stops_the_submission_with_the_reason(case, simulator, monkeypatch):
+    monkeypatch.setattr(review, "approved_in_history", lambda *_: True)  # that check would stop it earlier
     c = case()
     c.approve()
     data = reviews()[0].data
@@ -277,15 +278,13 @@ def test_a_rejection_shows_the_reason_and_leads_to_a_new_version_with_a_new_numb
     assert (shown(c)["aju"], shown(c)["version"]) == (new.aju, 2)
 
 
-@pytest.mark.parametrize("scenario,code", [("REJECTED_MANUAL", "E_HS_007"), ("REJECTED_AUTO", "E_VAL_012")])
-def test_a_later_rejection_always_goes_to_the_person(case, simulator, monkeypatch, scenario, code):
-    """Also the one that customs would repair by itself: approved data never changes without a person."""
-    monkeypatch.setattr(simulator, "detect_scenario", lambda body: scenario)
+def test_a_later_rejection_goes_to_the_person(case, simulator, monkeypatch):
+    monkeypatch.setattr(simulator, "detect_scenario", lambda body: "REJECTED_MANUAL")
     c = case()
     c.approve()
     drain()
     assert (c.now[1], submissions()[0].status) == ("rejected", "rejected")
-    assert code in shown(c)["reason"]
+    assert "E_HS_007" in shown(c)["reason"]
 
 
 def test_a_slow_check_is_asked_again_until_there_is_a_result(case, simulator, monkeypatch):

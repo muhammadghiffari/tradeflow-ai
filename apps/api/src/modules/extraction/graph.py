@@ -50,8 +50,8 @@ def _stop_when_late(state: State) -> None:
         raise _Late
 
 
-def _config(batch_id: str) -> dict:
-    return {"configurable": {"thread_id": batch_id}}
+def _config(thread: str) -> dict:
+    return {"configurable": {"thread_id": thread}}
 
 
 def _submit(state: State) -> None:
@@ -83,12 +83,13 @@ def run_to_review(session: Session, job: Job) -> None:
 
 
 def run_submission(session: Session, job: Job) -> None:
-    """The `submit` job: go on after the approval. Runs again for every new attempt and every new approval, so the flow
-    is first put back to the stop before `submit`; whether anything is sent is decided in the tables (D12)."""
+    """The `submit` job: go on after the approval, in a thread of its own for each approval, so that a cancelled one
+    that runs at the same moment cannot take its place. Runs again for every new attempt, so the flow is first put to
+    the stop before `submit`; whether anything is sent is decided in the tables (D12)."""
     review_id = job.payload["review_id"]
     with session_scope() as own:  # closed before customs is called
         batch_id = str(review.get(own, uuid.UUID(review_id)).batch_id)
-    config = _config(batch_id)
+    config = _config(f"{batch_id}:{review_id}")
     with PostgresSaver.from_conn_string(psycopg_url(settings.DATABASE_URL)) as saver:
         graph = _flow.compile(checkpointer=saver)
         graph.update_state(config, {"batch_id": batch_id, "review_id": review_id}, as_node="check")

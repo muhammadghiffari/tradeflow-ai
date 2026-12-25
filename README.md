@@ -29,7 +29,7 @@ Every step is added to a history that shows who, when, before and after. One Fas
 - **Every declaration.** Nothing is sent before a signed-in person approves that exact version. Any change after the approval cancels it. What is sent is built from the approved data only, and its SHA-256 must still match.
 - **Every value read from a scan, a photo or handwriting**, even when the model sounds sure.
 - **Every value with a doubt.** Some examples: a container number that is not 4 letters and 7 digits, a package total in `SET` or `PCS`, a number like `1.234`, a date like `03/04/2026`, a value that is not printed on the page.
-- **Every conflict** between the three documents. A difference in package count or a wrong sum blocks approval until it is corrected.
+- **Every conflict** between the three documents. A difference in package count, another importer or a wrong sum blocks approval until it is corrected.
 
 ## Private mode
 
@@ -66,6 +66,7 @@ Proof: the typed rows and the checks are in [`eval/results`](eval/results/2026-1
 - HS codes and port codes are checked for their form only, not against the official lists.
 - `docker-compose.yml` and `compose.prod.yaml` were written but never started. Memory use in containers was not measured. Nothing is deployed.
 - The history shows that a row was changed or removed, but not that the newest rows were cut off, unless the last code was noted elsewhere.
+- The same papers uploaded twice make two declarations; the program does not notice.
 - A user cannot change a password, and an account cannot be blocked in the interface.
 
 ## Try it on this computer

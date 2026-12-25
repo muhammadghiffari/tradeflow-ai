@@ -82,3 +82,33 @@ Each finding was checked with a test or a search in the whole tree. The status s
     - **If we skip it:** Nothing in a demo. The page says that it stops at 100.
     - **Status:** not changed.
 
+## A separate reviewer tried to break approval and submission
+
+It did not write the code, worked in its own copy, and had to prove each break with a running test. It found **no way to submit without an approval through the API**, and no way to send other data than the approved data without writing in the database directly. It proved 12 weaknesses. All 12 are fixed. The tests are in `apps/api/tests/test_attack.py`: the ones named `test_broke_…` failed before the fix (14 failed, now all pass), the ones named `test_holds_…` show the attacks that failed.
+
+| # | What went wrong | Fix |
+|---|---|---|
+| 1 | A weight typed as `016.250` was stored as 16.25, and the comparison with 16250 was skipped | The zero in front does not hide the doubt any more, and the rules compare exactly the stored number |
+| 2 | With two workers, a corrected and newly approved declaration could be lost without a message | Each approval has its own place in the flow (D83) |
+| 3 | After a lost answer, "refused" without our number was believed, so a second declaration was possible | It counts as unclear (D85) |
+| 4 | Customs could repair a rejected declaration by itself while a person sent a corrected one | Such a rejection is waited for (D85) |
+| 5 | Version 1 was used before and after reading, so another program could approve unseen data | Before reading it is version 0 (D84) |
+| 6 | Two different importers on two papers were not noticed | New rule CV013 blocks (D87) |
+| 7 | A stranger could send an endless request and fill the memory | Cut off at 1 MB (D88) |
+| 8 | An answer that drips in slowly kept the worker busy | A limit for the whole call (D88) |
+| 9 | A B/L number of invisible letters was accepted | Such letters are removed first, so the value is empty |
+| 10 | Data and SHA-256 changed together in the database were sent | The history must have the same SHA-256 (D86) |
+| 11 | One history row with a very high number stopped all later approvals | The api role cannot choose the number (D86) |
+| 12 | A number that another installation had used was shown as our success | The B/L number in the answer is compared; the next version gets a new number |
+
+4, 10, 11 and 12 were forced by the test: they need direct access to the database, a simulator that is told to behave so, or a very rare chance.
+
+**Open, not proven or accepted:**
+- The same three papers uploaded twice make two declarations. There is no check for this.
+- If the last step for a dead job fails too, the batch could stay in "Being submitted". Nobody reproduced it.
+
+`Verdict:` healthy for a demo on one computer. Before a public server: findings 3, 6 and 7, and a real run of Docker.
+
+`Lean:` nothing larger left. Finding 5 removes five entries of one file.
+
+`Not checked:` Docker and CI (never run), a real model in Ollama, Gemini, the olmOCR server on a GPU, Firefox and Safari, a screen reader, the notebooks and `finetune/` line by line, the skills in `.claude/`, many users at the same time.

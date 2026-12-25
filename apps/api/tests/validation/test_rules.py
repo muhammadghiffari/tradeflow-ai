@@ -65,6 +65,8 @@ CASES = {
     "CV011": ({"bill_of_lading__port_of_loading": "NINGBO, CHINA"}, {"bill_of_lading__port_of_loading": "HAIPHONG (VNHPH)"}),
     "CV012": ({"packing_list__container_numbers": ["MRKU1234567", "MRKU2345678"]},
               {"packing_list__container_numbers": ["MRKU3456789", "MRKU1234567", "MRKU2345678"]}),
+    "CV013": ({"invoice__importer_name": "PT PERUSAHAAN LAIN"}, {"invoice__importer_name": "Pt Cakra Manufaktur  Indonesia"}),
+    "CV014": ({"packing_list__exporter_name": "OTHER TRADING LTD"}, {}),
 }
 
 
@@ -72,10 +74,10 @@ def test_every_active_rule_has_a_case():
     assert set(CASES) == {rule_id for rule_id, rule in RULES.items() if rule["active"]}
 
 
-def test_inactive_rules_say_why_and_the_eleven_rules_are_all_there():
+def test_inactive_rules_say_why_and_the_other_rules_are_all_there():
     assert {rule_id for rule_id, rule in RULES.items() if not rule["active"]} == {"CV009", "CV010"}
     assert all(rule["reason"] for rule in RULES.values() if not rule["active"])
-    assert set(RULES) == {f"CV{number:03}" for number in range(1, 13)}
+    assert set(RULES) == {f"CV{number:03}" for number in range(1, 15)}
 
 
 @pytest.mark.parametrize("rule_id", [rule_id for rule_id, rule in RULES.items() if rule["active"]])
@@ -132,7 +134,6 @@ def test_a_port_name_is_not_taken_for_a_port_code(value):
     ("bill_of_lading__gross_weight", None, "CV007", "NOT_CHECKED"),
     ("packing_list__total_packages", "", "CV008", "NOT_CHECKED"),
     ("invoice__freight_value", None, "CV002", "NOT_CHECKED"),
-    ("invoice__freight_value", "4.500", "CV002", "NOT_CHECKED"),  # 4500 or 4.5
     ("invoice__freight_value", "unknown", "CV002", "NOT_CHECKED"),
     ("invoice__importer_nib", None, "CV003", "ERROR"),  # the declaration itself needs these
     ("invoice__importer_npwp", " ", "CV004", "ERROR"),
@@ -144,6 +145,11 @@ def test_a_missing_input_is_reported_as_not_checked(field, value, rule_id, sever
     assert (finding.rule_id, finding.severity) == (rule_id, severity)
     assert finding.message.startswith("Not checked: ")
     assert refs(finding) == [tuple(field.split("__"))]
+
+
+def test_a_stored_number_means_what_the_declaration_sends():
+    """16.250 in the table is sent as 16.25, so it must differ from 16250 here."""
+    assert [(f.rule_id, f.severity) for f in check(packing_list__gross_weight="16.250")] == [("CV007", "ERROR")]
 
 
 def test_a_zero_is_a_value():

@@ -83,7 +83,7 @@ def test_upload_saves_files_batch_job_and_history(client, user, storage):
 
     assert response.status_code == 201, response.text
     batch = response.json()
-    assert (batch["status"], batch["version"]) == ("extracting", 1)
+    assert (batch["status"], batch["version"]) == ("extracting", 0)
     assert [(d["doc_type"], d["filename"], d["mime"], d["size"]) for d in batch["documents"]] == [
         ("bill_of_lading", "bl.pdf", "application/pdf", len(BL)),
         ("invoice", "invoice.jpg", "image/jpeg", len(INVOICE)),
