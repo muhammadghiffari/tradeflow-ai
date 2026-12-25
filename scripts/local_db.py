@@ -45,6 +45,7 @@ def _install() -> None:
         subprocess.run(  # noqa: S603
             [npm, "install", "--prefix", str(ROOT / "npm"), "--no-audit", "--no-fund", f"{PACKAGE}@{VERSION}"],
             check=True,
+            stdin=subprocess.DEVNULL,  # Node hangs on Windows when demo.py is reading the same input
         )
     if not (DATA / "PG_VERSION").exists() and _run(
         "initdb", "-D", str(DATA), "-U", "postgres", "-E", "UTF8", "--locale=C", "--auth=trust"
