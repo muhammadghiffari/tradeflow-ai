@@ -80,3 +80,7 @@ One line each. Newest at the bottom. "Owner" means the owner's written instructi
 - D76 The analytics, settings, vessel and gauge screens are deleted: their content was invented. There is no landing page; `/` leads to sign-in or to the list.
 - D77 The font Archivo comes from npm and is served by the app. No screen loads anything from another address.
 - D78 After a value is saved the focus goes to the next open point, or to the approve button, but never away from another field that the person already went to.
+- D79 The web app has one image, for a developer and for a server: a real build with the locked packages. The old one had a server stage that copied files which the build never makes, took packages from another registry and did not keep to the lockfile.
+- D80 `turbo` is removed. There is one JavaScript app, so it had nothing to order, and it reports usage to its maker by default.
+- D81 No tag `v6.0.0`: the final test, R13, CI, the public demo and the video are open. The owner sets it when they are done.
+- D82 The 8 carrier PDFs stay in `eval/fixtures`, because deleting them is the owner's decision (docs/HUMAN.md). `tests/test_demo.py` fails when the demo knows one of them.

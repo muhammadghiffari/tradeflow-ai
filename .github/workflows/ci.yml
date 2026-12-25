@@ -45,6 +45,7 @@ jobs:
         with:
           node-version: 22
       - run: corepack enable pnpm
-      - run: pnpm install --frozen-lockfile=false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter web lint
       - run: pnpm --filter web typecheck
       - run: pnpm --filter web build

@@ -152,6 +152,7 @@ def main() -> None:
     web, api, simulator = (f"http://127.0.0.1:{PORTS[name]}" for name in ("web", "api", "simulator"))
     env = {**os.environ, "INTERNAL_API_URL": api, "NEXT_TELEMETRY_DISABLED": "1"}
     print("Building the web app, about a minute", flush=True)
+    _run([pnpm, "install", "--frozen-lockfile"], REPO, env)  # nothing to do when it is already installed
     _run([pnpm, "--filter", "web", "build"], REPO, env)  # before the rest runs, because it needs the most memory
 
     programs = Programs(folder / "logs")

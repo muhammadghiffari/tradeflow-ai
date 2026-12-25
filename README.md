@@ -1,90 +1,96 @@
-# TradeFlow AI 🚢
+# TradeFlow
 
-[![AI Open Innovation Challenge 2026](https://img.shields.io/badge/AI_Open_Innovation_Challenge_2026-Cikarang_Dry_Port-blue?style=for-the-badge)](#)
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/muhammadghiffari/tradeflow-ai)
-[![LangGraph](https://img.shields.io/badge/LangGraph-Multi--Agent-FF6B6B?style=for-the-badge)](https://langchain-ai.github.io/langgraph/)
-[![CEISA 4.0](https://img.shields.io/badge/CEISA_4.0-Ready-00A65A?style=for-the-badge)](https://ceisa40.customs.go.id/)
-Evaluation is being redone: see F7 in [the PRD](./docs/PRD-v6.md).
+TradeFlow reads the three papers of an import shipment, lets a person check every doubtful value, and sends the approved declaration to a **simulator** of the Indonesian customs system (CEISA 4.0). It has never been connected to the real one.
 
-<div align="center">
-  <br />
-  <a href="https://tradeflow-ai.vercel.app">
-    <img src="https://img.shields.io/badge/🌐_Try_Live_24/7_Demo-FF0055?style=for-the-badge" alt="Live Demo" />
-  </a>
-  &nbsp;&nbsp;&nbsp;
-  <a href="./docs/E2E_Runbook.md">
-    <img src="https://img.shields.io/badge/💻_Run_Locally_(Docker)-0078D6?style=for-the-badge" alt="Run Locally" />
-  </a>
-  <br /><br />
-</div>
+## The problem
 
-> [!WARNING]
-> **Important Note for Judges & Reviewers:** 
-> - 🌐 **Live 24/7 Demo:** Runs on a $0 budget architecture using a lightweight **Google Gemini Fallback** to enable 24/7 access without a GPU. **This mode bypasses the Multi-Agent Orchestration.**
-> - 💻 **Run Locally (Docker):** This is the **TRUE TradeFlow AI experience**. It runs the complete LangGraph Multi-Agent Orchestration (Surya, PaddleOCR, Azure DI) and utilizes our custom **fine-tuned `olmOCR-2-7B-CIPL` model**. We highly recommend evaluating the Local Docker deployment or reviewing our Demo Video to witness the full orchestration architecture in action.
+A customs clerk types the same shipment from three documents into one declaration: the bill of lading, the packing list and the commercial invoice. The papers come from different companies and often disagree. One wrong container number or package count can stop the declaration. A language model reads such papers quickly, but it sometimes gives a wrong value with full confidence, and the papers are confidential.
 
-**Predictive Customs Intelligence Platform**
+So here the model only proposes. Plain code checks each value, a person decides, and in private mode nothing leaves the computer.
 
-TradeFlow AI transforms fragmented CIPL trade documents (Bill of Lading, Packing List, Commercial Invoice) into validated, CEISA 4.0-compliant import declarations. Powered by a multi-agent Vision-Language Model ensemble, proactive rejection risk prediction, an immutable blockchain audit trail, and an adaptive learning system.
+## The flow
 
----
+```mermaid
+flowchart LR
+    A[Three documents] --> B[Model reads fields]
+    B --> C{Plain code<br>checks each value}
+    C -->|clear| D[Compare the<br>three documents]
+    C -->|doubtful, or read<br>from a picture| P
+    D --> P[A person corrects,<br>confirms and approves]
+    P -->|exactly the approved version| S[CEISA simulator]
+    S -->|rejected with a reason| P
+    S -->|accepted| E[Done]
+```
 
-## 🌟 Key Features
+Every step is added to a history that shows who, when, before and after. One FastAPI program runs as `api` and `worker`, PostgreSQL holds the data, the jobs, the LangGraph state and the history, and Next.js is the interface.
 
-*   **Multi-Agent OCR Ensemble:** Parallel processing using Surya 2, PaddleOCR 3.0, Azure DI 4.0, and a fine-tuned olmOCR-2-7B model to extract structured CEISA JSON from messy documents.
-*   **Confidence Reconciliation:** Automatically merges outputs from all agents per field, using majority voting and anomaly detection to flag uncertain fields for human review.
-*   **Proactive Rejection Prediction:** XGBoost ML model evaluates maritime signals (vessel history, route) and document inconsistencies to predict CEISA rejection probability *before* submission.
-*   **RAG-based HS Code Recommendation:** Utilizes ChromaDB and Gemini reranker to suggest highly accurate 8-digit BTKI codes.
-*   **Immutable Audit Trail:** Anchors document hashes on the Polygon blockchain for a tamper-proof 7-year compliance record.
-*   **Vessel Validation:** Cross-checks extracted vessel names, IMOs, and ETAs against live AIS and vessel characteristics databases.
+## What a person must approve
 
-## 🏗️ Architecture
+- **Every declaration.** Nothing is sent before a signed-in person approves that exact version. Any change after the approval cancels it. What is sent is built from the approved data only, and its SHA-256 must still match.
+- **Every value read from a scan, a photo or handwriting**, even when the model sounds sure.
+- **Every value with a doubt.** Some examples: a container number that is not 4 letters and 7 digits, a package total in `SET` or `PCS`, a number like `1.234`, a date like `03/04/2026`, a value that is not printed on the page.
+- **Every conflict** between the three documents. A difference in package count or a wrong sum blocks approval until it is corrected.
 
-TradeFlow AI is built on a robust, modern stack:
+## Private mode
 
-*   **Orchestration:** LangGraph 0.3+ for stateful multi-agent workflows with human-in-the-loop checkpoints.
-*   **AI Models:** olmOCR-2-7B (Fine-tuned), Surya 2, PaddleOCR 3.0, MinerU 2.5, XGBoost.
-*   **Backend:** FastAPI, Python 3.13, Celery, Redis.
-*   **Database:** Supabase (PostgreSQL 17), ChromaDB.
-*   **Frontend:** Next.js 16, Shadcn UI, Supabase Realtime, Socket.io.
-*   **Infrastructure:** Docker Build Cloud, GitHub Actions, Traefik.
+With `EXTRACTION_PROVIDER=ollama` the documents are read by a model on this computer.
 
-## 🚀 Getting Started
+- The program refuses to start when the database, Ollama or the simulator is at an outside address, and it refuses an Ollama model that runs in Ollama's cloud.
+- Inside the `api` and `worker` programs, a guard stops every connection and every name lookup to another computer, also from libraries and background threads.
+- **Proof:** [`test_private_mode.py`](apps/api/tests/extraction/test_private_mode.py) sends documents from upload to the final status with this guard on and records every address. Only this computer was contacted. The same file gives the worker a part that tries to leak, and shows that it is stopped.
+- **What the proof does not cover:** the test uses a small stand-in for Ollama, because Ollama is not installed on the development computer. No real local model has read a document in this project yet. The guard cannot see what the Ollama program itself does. The steps for a real run are in [`docs/HUMAN.md`](docs/HUMAN.md).
 
-### Prerequisites
+## Results
 
-*   Docker & Docker Compose
-*   Node.js 20+
-*   Python 3.13+
-*   Supabase CLI
+`olm-ocr-cipl-v2` is a QLoRA fine-tune of `allenai/olmOCR-2-7B-1025`, trained on 400 fictional documents. Scores are fields that match exactly.
 
-### Local Development Setup
+| Test set (all fictional) | Documents | Base model | Fine-tuned v2 |
+|---|---|---|---|
+| Typed, made by a program | 60 | 567/660 (85.9%) | **642/660 (97.3%)** |
+| Values made up for an empty field, same set | 60 | 21 | **1** |
+| Typed, from another program | 6 | 60/66 | 61/66 |
+| Handwritten forms | 5 | 44/55 | 43/55 |
+| Gemini, or a local model with Ollama | 0 | not run | not run |
 
-1.  **Clone the repository:**
-    ```bash
-    git clone https://github.com/muhammadghiffari/tradeflow-ai.git
-    cd tradeflow-ai
-    ```
+**v2 does not help with handwriting.** It is meant for typed pages only.
 
-2.  **Environment Variables:**
-    Copy the example env file and configure your API keys (HuggingFace, Gemini, Supabase, etc.).
-    ```bash
-    cp .env.example .env
-    ```
+The checks in plain code sent all 18 mistakes of v2 on the 60 documents to a person. They also sent 22 correct values for nothing. These pages had a clean text layer, so this says nothing about scans.
 
-3.  **Start the Local Stack:**
-    ```bash
-    docker-compose up -d
-    ```
-    *Note: AI model weights will be downloaded from the HuggingFace Hub on first startup.*
+Proof: the typed rows and the checks are in [`eval/results`](eval/results/2026-12-25-2945713-saved.json) and can be calculated again with `uv run --project apps/api python -m eval.run saved`. The handwritten row comes from the [training report](finetune/HASIL-V2.md); its raw answers are not in this repository. More in the [model card](docs/model-card-olm-ocr-cipl-v2.md).
 
-4.  **Access the Dashboard:**
-    Open `http://localhost:3000` in your browser.
+## Limits
 
-## 📚 Documentation
+- **CEISA is a simulator.** The names of the fields in the declaration come from that simulator, not from an official document.
+- No real shipping document was tested. The final test needs 20 documents labelled by hand; 5 exist.
+- The set of 60 comes from the same program as the training data, with other layouts and names, and 24 of those documents also helped to choose the checkpoint. The score can be a little too good.
+- HS codes and port codes are checked for their form only, not against the official lists.
+- `docker-compose.yml` and `compose.prod.yaml` were written but never started. Memory use in containers was not measured. Nothing is deployed.
+- The history shows that a row was changed or removed, but not that the newest rows were cut off, unless the last code was noted elsewhere.
+- A user cannot change a password, and an account cannot be blocked in the interface.
 
-For complete technical specifications, see our [Product Requirements Document (PRD)](./docs/TradeFlow_PRD_v5.2.md).
+## Try it on this computer
 
-## 🛡️ License
+You need Python 3.13 with [uv](https://docs.astral.sh/uv/), Node.js 22 with pnpm, and internet for the first start. No Docker and no API key.
 
-This project is built for the AI Open Innovation Challenge 2026. All rights reserved.
+```bash
+uv run --project apps/api python demo.py
+```
+
+It starts everything with fictional data and recorded answers (no model), and prints the address and the sign-in. Upload the three PDFs from `eval/integration_fixtures/CIPL_HappyPath_CDP_01`, then the ones from `CIPL_Rejected_CDP_01`, which contain four mistakes on purpose. Ctrl+C stops it.
+
+## Develop
+
+```bash
+cd apps/api && uv sync --extra dev
+uv run pytest -q
+uv run ruff check --config pyproject.toml . ../../eval
+```
+
+| Where | What |
+|---|---|
+| [`docs/PRD-v6.md`](docs/PRD-v6.md) | what is built, and what was cut |
+| [`docs/PROGRESS.md`](docs/PROGRESS.md) | each task with the command that proves it |
+| [`docs/DECISIONS.md`](docs/DECISIONS.md) | why it is built this way |
+| `apps/api/src/modules` | intake, extraction, validation, review, declaration, audit, auth |
+
+The files that end in `v5.2` describe the hackathon version. Their numbers were targets, not measurements.

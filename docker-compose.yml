@@ -79,14 +79,11 @@ services:
     ports:
       - "127.0.0.1:8006:8006"
 
-  web:
+  web: # knows the api as http://api:8888, see its Dockerfile
     build:
       context: .
       dockerfile: apps/web/Dockerfile
-      target: development
     restart: unless-stopped
-    environment:
-      INTERNAL_API_URL: http://api:8888
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:

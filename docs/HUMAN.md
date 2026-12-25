@@ -1,8 +1,10 @@
 # Yang hanya bisa kamu kerjakan
 
-Urutan: yang paling cepat dulu. Diisi sambil jalan.
+Urutan: yang paling cepat dulu. Waktu di sini adalah perkiraan untuk kamu.
+
 
 ## Buat akun admin pertama (sekitar 1 menit)
+Tidak perlu untuk demo: `demo.py` membuat akunnya sendiri.
 1. Database harus sudah jalan. Isi `DATABASE_URL` dan `OWNER_DATABASE_URL` di `.env`. Tanpa Docker: `uv run python ../../scripts/local_db.py start` (di `apps/api`) mencetak kedua baris itu.
 2. Jalankan, lalu ketik kata sandi (12 sampai 200 karakter) saat diminta:
    ```
@@ -12,12 +14,46 @@ Urutan: yang paling cepat dulu. Diisi sambil jalan.
    ```
 3. Buka http://localhost:3000 dan masuk. Kalau alamat web lain, isi `WEB_ORIGINS` di `.env`.
 
+## Simpan bukti riwayat di luar database (sekitar 1 menit, misalnya tiap minggu)
+Riwayat yang diubah atau dihapus di tengah pasti ketahuan. Kalau baris paling baru yang dihapus, itu hanya ketahuan dengan catatan di luar.
+1. Di `apps/api` jalankan `uv run python -m src.modules.audit.verify`.
+2. Salin baris `Last row: ...` ke tempat lain, misalnya email ke diri sendiri.
+3. Kalau nanti ada keraguan, bandingkan catatan itu dengan nomor (`id`) dan kode (`hash`) di tabel `audit_log`. Kalau barisnya tidak ada atau kodenya beda, riwayat pernah diubah.
+
+## Putuskan nasib 8 PDF formulir pelayaran (sekitar 5 menit)
+Di `eval/fixtures/` ada 8 PDF (Cordelia, Evergreen, Hapag, MSC, Maersk). Hak pakainya tidak jelas, tetapi file itu sudah ada di repo GitHub kamu. Demo tidak memakainya, dan ada tes yang menjaganya. Saya tidak menghapusnya.
+1. Kalau kamu tidak yakin punya hak: `git rm -r eval/fixtures`, hapus juga `apps/api/tests/test_demo.py`, lalu commit.
+2. Itu tidak menghapusnya dari riwayat git. Untuk benar-benar hilang, buat repo menjadi privat, atau tulis ulang riwayatnya. Itu keputusanmu.
+
 ## Coba Docker sekali (opsional, sekitar 10 menit)
 `docker-compose.yml` sudah lolos cek format, tetapi belum pernah dijalankan karena Docker mati.
 1. Buka Docker Desktop, tunggu sampai siap.
 2. Salin `.env.example` menjadi `.env`, lalu ganti `POSTGRES_PASSWORD` dan `APP_DB_PASSWORD` (huruf dan angka saja, dua yang berbeda).
 3. Di folder repo jalankan `docker compose up -d --build`, lalu `docker compose ps`. `db` dan `api` harus `healthy`.
-4. Selesai: `docker compose down`.
+4. Untuk R13: kirim satu set dokumen sampai selesai, lalu `docker stats --no-stream > docs/evidence/docker-stats.txt`. Jumlahnya harus di bawah 2 GB.
+5. Selesai: `docker compose down`.
+
+## Kirim ke GitHub dan lihat CI (sekitar 15 menit)
+Semua commit hanya ada di komputer ini, di cabang `v6/end-to-end`. CI belum pernah jalan.
+1. Baca dulu perubahannya: `git log --oneline main..v6/end-to-end`.
+2. Buka lagi alamat kirimnya: `git remote set-url --push origin https://github.com/muhammadghiffari/tradeflow-ai.git`
+3. Kirim: `git push -u origin v6/end-to-end`, lalu buat pull request ke `main` di GitHub.
+4. Tunggu kedua pekerjaan CI (`backend`, `web`) hijau, baru gabungkan.
+
+## Unggah v2 ke Hugging Face (opsional, sekitar 15 menit)
+Belum ada yang diunggah. Kartu modelnya siap di `docs/model-card-olm-ocr-cipl-v2.md`.
+1. Dari Google Drive, unduh folder `tradeflow-olmocr-v2/v2/best`.
+2. Salin kartu model ke folder itu dengan nama `README.md`. Hapus baris "Draft. Not uploaded...".
+3. Di terminal: `uvx --from huggingface_hub hf auth login`, lalu `uvx --from huggingface_hub hf upload NAMA-AKUN/olm-ocr-cipl-v2 FOLDER-BEST . --private`
+4. Baca halamannya di Hugging Face. Kalau sudah benar, ubah menjadi publik di Settings.
+5. Di halaman `olm-ocr-cipl-v1`, tambahkan di baris pertama README: `Replaced by olm-ocr-cipl-v2. v1 was worse than the base model; do not use it.`
+
+## Rekam video demo 3 menit (sekitar 30 menit)
+1. Di folder repo: `uv run --project apps/api python demo.py --reset`. Buka alamat yang dicetak, lalu masuk.
+2. Menit 1: unggah tiga PDF dari `eval/integration_fixtures/CIPL_HappyPath_CDP_01`. Klik satu kolom, tunjukkan tanda kuning di dokumen. Setujui.
+3. Menit 2: unggah tiga PDF dari `CIPL_Rejected_CDP_01`. Tunjukkan tombol setuju yang terkunci, lalu perbaiki: jumlah paket `480 CTNS`, nilai CIF `14618.00`, NIB `8120012345670`, kode HS `73199000`.
+4. Menit 3: buka History. Katakan terus terang: CEISA di sini simulator, dan demo memakai jawaban rekaman, bukan model.
+5. Rekam dengan Snipping Tool (Win+Shift+R). Jangan tampilkan file dari `eval/fixtures`.
 
 ## Coba mode privat dengan Ollama (sekitar 30 menit, unduhan sekitar 2,1 GB ditambah aplikasi Ollama)
 Belum pernah dijalankan dengan model asli, karena Ollama tidak terpasang di sini. Pastikan sisa disk minimal 6 GB, dan tutup aplikasi lain supaya RAM cukup.
@@ -39,11 +75,13 @@ Belum pernah dijalankan dengan model asli, karena Ollama tidak terpasang di sini
 7. Kalau muncul `provider_timeout`, naikkan `EXTRACTION_TIMEOUT` di `.env` (dalam detik, bawaannya 300). Kalau muncul `provider_error`, cek Ollama terbuka dan modelnya sudah diunduh (`ollama list`).
 8. Kalau mau kembali ke data contoh: ubah menjadi `EXTRACTION_PROVIDER=stub`.
 
-## Simpan bukti riwayat di luar database (sekitar 1 menit, misalnya tiap minggu)
-Riwayat yang diubah atau dihapus di tengah pasti ketahuan. Kalau baris paling baru yang dihapus, itu hanya ketahuan dengan catatan di luar.
-1. Di `apps/api` jalankan `uv run python -m src.modules.audit.verify`.
-2. Salin baris `Last row: ...` ke tempat lain, misalnya email ke diri sendiri.
-3. Kalau nanti ada keraguan, bandingkan catatan itu dengan nomor (`id`) dan kode (`hash`) di tabel `audit_log`. Kalau barisnya tidak ada atau kodenya beda, riwayat pernah diubah.
+## Pasang di server (opsional, sekitar 2 jam, butuh biaya server dan domain)
+`compose.prod.yaml` dan `scripts/backup.sh` sudah disiapkan, tetapi belum pernah dijalankan.
+1. Coba Docker di komputer sendiri dulu (langkah di atas).
+2. Arahkan domain ke server. Buka hanya port 80 dan 443.
+3. Isi `.env` di server: dua kata sandi yang baru, `DOMAIN`, dan `WEB_ORIGINS=https://domainkamu`.
+4. `docker compose -f docker-compose.yml -f compose.prod.yaml up -d --build`
+5. Baca bagian atas `scripts/backup.sh`, jadwalkan tiap hari, dan coba satu kali pemulihan.
 
 ## Tes akhir model: 15 dokumen berlabel lagi (sekitar 3 jam)
 Tes akhir masih tertutup. Butuh 20 dokumen, baru ada 5 (yang ditulis tangan). Labelnya harus kamu ketik sendiri. AI tidak boleh membuat atau mengubah label.
@@ -66,11 +104,3 @@ Tes akhir masih tertutup. Butuh 20 dokumen, baru ada 5 (yang ditulis tangan). La
 5. Hasil tersimpan di `eval/results/`. Tiap model hanya boleh dites sekali. v2 dipakai kalau kolom benarnya lebih banyak dan nilai karangannya tidak bertambah.
 
 Untuk coba cepat dengan 6 dokumen contoh, ganti `test` dengan `smoke`.
-
-## Unggah v2 ke Hugging Face (opsional, sekitar 15 menit)
-Belum ada yang diunggah. Kartu modelnya siap di `docs/model-card-olm-ocr-cipl-v2.md`.
-1. Dari Google Drive, unduh folder `tradeflow-olmocr-v2/v2/best`.
-2. Salin kartu model ke folder itu dengan nama `README.md`. Hapus baris "Draft. Not uploaded...".
-3. Di terminal: `uvx --from huggingface_hub hf auth login`, lalu `uvx --from huggingface_hub hf upload NAMA-AKUN/olm-ocr-cipl-v2 FOLDER-BEST . --private`
-4. Baca halamannya di Hugging Face. Kalau sudah benar, ubah menjadi publik di Settings.
-5. Di halaman `olm-ocr-cipl-v1`, tambahkan di baris pertama README: `Replaced by olm-ocr-cipl-v2. v1 was worse than the base model; do not use it.`

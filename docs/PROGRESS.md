@@ -156,3 +156,12 @@ Until later tasks: the API has only `/health`, the web app has no working sign-i
 - No screen scrolls sideways at 390 or 1440 px. Screenshots and the source of every number: `docs/evidence/`.
 - The simulator now names the HS code that it refuses; before, it always wrote `00000000`.
 - **Not shown**: a real model behind the screens (only recorded answers), a screen reader, Firefox and Safari. The "result not known" screen was tested by changing the answer of the api in the browser.
+
+## Task 12, release: prepared, not released
+
+- `README.md` in the order the owner asked for. Its numbers come from `eval/results/` and, for handwriting, from `finetune/HASIL-V2.md`; it says which is which.
+- Demo with one command: `uv run --project apps/api python demo.py`. Run on 2026-12-25: ready after 50 s, one shipment sent through `http://127.0.0.1:3000` from upload to `accepted`, an old version refused with 409, exit code 0, nothing listening afterwards.
+- No carrier PDF in the demo: `uv run pytest -q tests/test_demo.py` gives `2 passed`.
+- `compose.prod.yaml` (https in front, everything else on 127.0.0.1) and `scripts/backup.sh`. `docker compose -f docker-compose.yml -f compose.prod.yaml config -q` accepts the files. **Not shown**: neither was ever started.
+- R13 **not shown**: no `docker stats`. Without Docker the five programs together use 399 MB (`docs/evidence/memory-without-docker.md`).
+- **Not done, needs the owner**: deployment, public demo, CI on GitHub, the video, the tag `v6.0.0`. Steps in `docs/HUMAN.md`.
