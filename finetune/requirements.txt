@@ -1,0 +1,7 @@
+transformers==5.27.1
+peft==0.22.0
+accelerate==1.16.0
+bitsandbytes
+pdf2image
+reportlab
+pytest

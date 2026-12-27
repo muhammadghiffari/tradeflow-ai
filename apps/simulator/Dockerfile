@@ -1,10 +1,10 @@
-FROM python:3.13-slim
+FROM python:3.13-slim-bookworm
 
 WORKDIR /app
-
-RUN pip install --no-cache-dir fastapi uvicorn[standard] pydantic
-
+RUN pip install --no-cache-dir fastapi uvicorn
 COPY main.py .
 
-EXPOSE 8001
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8001"]
+RUN useradd --create-home app
+USER app
+EXPOSE 8006
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8006"]

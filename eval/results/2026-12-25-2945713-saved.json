@@ -1,0 +1,199 @@
+{
+  "at": "2026-12-25T08:34:17+07:00",
+  "commit": "2945713",
+  "uncommitted_changes": false,
+  "group": "saved",
+  "model": "allenai/olmOCR-2-7B-1025 (base) and olm-ocr-cipl-v2, answers from finetune/results",
+  "notes": [
+    "The labels of dev are built again by finetune/make_data.py with its seed; smoke is typed in make_smoke.py.",
+    "dev: 24 of the 60 documents were also used to choose the checkpoint of v2.",
+    "checks: the dev pages are drawn again with a clean text layer, so scan damage plays no part. The label words in checks.py were written with these layouts in view. Other layouts will give more flags.",
+    "Not here: the handwritten test (base 44/55, v2 43/55). Its raw answers are not in the repository; the numbers stand only in finetune/HASIL-V2.md."
+  ],
+  "scores": {
+    "base-dev": {
+      "documents": 60,
+      "readable": 60,
+      "documents_all_right": 12,
+      "fields": 660,
+      "right": 567,
+      "wrong": 72,
+      "missing": 0,
+      "made_up": 21,
+      "names_similarity": {
+        "fields": 180,
+        "average": 0.972
+      },
+      "right_by_field": {
+        "bl_date": "20/20",
+        "bl_number": "23/40",
+        "cif_value": "19/20",
+        "container_numbers": "28/40",
+        "currency": "20/20",
+        "document_date": "40/40",
+        "exporter_name": "60/60",
+        "fob_value": "17/20",
+        "freight_value": "15/20",
+        "gross_weight": "30/40",
+        "hs_codes": "20/20",
+        "importer_name": "58/60",
+        "importer_nib": "15/20",
+        "importer_npwp": "15/20",
+        "incoterms": "16/20",
+        "insurance_value": "18/20",
+        "invoice_number": "19/20",
+        "net_weight": "15/20",
+        "packing_list_number": "9/20",
+        "port_of_discharge": "17/20",
+        "port_of_loading": "19/20",
+        "total_packages": "38/40",
+        "vessel_name": "20/20",
+        "voyage_number": "16/20"
+      }
+    },
+    "v2-dev": {
+      "documents": 60,
+      "readable": 60,
+      "documents_all_right": 44,
+      "fields": 660,
+      "right": 642,
+      "wrong": 16,
+      "missing": 1,
+      "made_up": 1,
+      "names_similarity": {
+        "fields": 180,
+        "average": 0.999
+      },
+      "right_by_field": {
+        "bl_date": "20/20",
+        "bl_number": "34/40",
+        "cif_value": "20/20",
+        "container_numbers": "37/40",
+        "currency": "20/20",
+        "document_date": "40/40",
+        "exporter_name": "60/60",
+        "fob_value": "20/20",
+        "freight_value": "19/20",
+        "gross_weight": "40/40",
+        "hs_codes": "20/20",
+        "importer_name": "59/60",
+        "importer_nib": "19/20",
+        "importer_npwp": "18/20",
+        "incoterms": "19/20",
+        "insurance_value": "20/20",
+        "invoice_number": "19/20",
+        "net_weight": "20/20",
+        "packing_list_number": "20/20",
+        "port_of_discharge": "20/20",
+        "port_of_loading": "18/20",
+        "total_packages": "40/40",
+        "vessel_name": "20/20",
+        "voyage_number": "20/20"
+      }
+    },
+    "base-smoke": {
+      "documents": 6,
+      "readable": 6,
+      "documents_all_right": 2,
+      "fields": 66,
+      "right": 60,
+      "wrong": 6,
+      "missing": 0,
+      "made_up": 0,
+      "names_similarity": {
+        "fields": 18,
+        "average": 1.0
+      },
+      "right_by_field": {
+        "bl_date": "2/2",
+        "bl_number": "4/4",
+        "cif_value": "2/2",
+        "container_numbers": "2/4",
+        "currency": "2/2",
+        "document_date": "4/4",
+        "exporter_name": "6/6",
+        "fob_value": "2/2",
+        "freight_value": "2/2",
+        "gross_weight": "4/4",
+        "hs_codes": "0/2",
+        "importer_name": "6/6",
+        "importer_nib": "2/2",
+        "importer_npwp": "2/2",
+        "incoterms": "2/2",
+        "insurance_value": "2/2",
+        "invoice_number": "2/2",
+        "net_weight": "2/2",
+        "packing_list_number": "2/2",
+        "port_of_discharge": "2/2",
+        "port_of_loading": "2/2",
+        "total_packages": "2/4",
+        "vessel_name": "2/2",
+        "voyage_number": "2/2"
+      }
+    },
+    "v2-smoke": {
+      "documents": 6,
+      "readable": 6,
+      "documents_all_right": 2,
+      "fields": 66,
+      "right": 61,
+      "wrong": 4,
+      "missing": 1,
+      "made_up": 0,
+      "names_similarity": {
+        "fields": 18,
+        "average": 1.0
+      },
+      "right_by_field": {
+        "bl_date": "2/2",
+        "bl_number": "4/4",
+        "cif_value": "2/2",
+        "container_numbers": "4/4",
+        "currency": "2/2",
+        "document_date": "4/4",
+        "exporter_name": "6/6",
+        "fob_value": "2/2",
+        "freight_value": "2/2",
+        "gross_weight": "4/4",
+        "hs_codes": "0/2",
+        "importer_name": "6/6",
+        "importer_nib": "2/2",
+        "importer_npwp": "2/2",
+        "incoterms": "2/2",
+        "insurance_value": "2/2",
+        "invoice_number": "2/2",
+        "net_weight": "0/2",
+        "packing_list_number": "2/2",
+        "port_of_discharge": "2/2",
+        "port_of_loading": "2/2",
+        "total_packages": "3/4",
+        "vessel_name": "2/2",
+        "voyage_number": "2/2"
+      }
+    }
+  },
+  "checks": {
+    "base-dev": {
+      "mistake_flagged": 91,
+      "right_and_empty": 3,
+      "right_passed": 531,
+      "right_flagged": 33,
+      "mistake_passed": 2
+    },
+    "v2-dev": {
+      "right_passed": 597,
+      "right_and_empty": 23,
+      "right_flagged": 22,
+      "mistake_flagged": 18
+    },
+    "base-smoke": {
+      "right_passed": 60,
+      "mistake_passed": 2,
+      "mistake_flagged": 4
+    },
+    "v2-smoke": {
+      "right_passed": 61,
+      "mistake_flagged": 5
+    }
+  }
+}

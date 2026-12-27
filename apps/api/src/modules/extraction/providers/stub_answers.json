@@ -1,0 +1,122 @@
+{
+  "a3ab73c2fdf44a5e9181b07d8df4e0d29a66c1b18c16d38bb1edca11f54aa0f8": {
+    "file": "CIPL_HappyPath_CDP_01/BL_MAEU-CT-08842.pdf",
+    "doc_type": "bill_of_lading",
+    "fields": {
+      "bl_number": "MAEU-CT-08842",
+      "bl_date": "12-JUN-2026",
+      "exporter_name": "ZHEJIANG SUNRISE INDUSTRIAL CO., LTD.",
+      "importer_name": "PT. CAKRA MANUFAKTUR INDONESIA",
+      "vessel_name": "MAERSK NINGBO",
+      "voyage_number": "118W",
+      "port_of_loading": "NINGBO, CHINA (CNNGB)",
+      "port_of_discharge": "CIKARANG DRY PORT, INDONESIA (IDJBK)",
+      "container_numbers": [
+        "MRKU1234567",
+        "MRKU2345678",
+        "MRKU3456789"
+      ],
+      "total_packages": "480 CTNS",
+      "gross_weight": "16250.0 KGS"
+    }
+  },
+  "d93b338d9d8978a12ea1156f0117981679f3b30cdd4eb81f91d3599080d8d411": {
+    "file": "CIPL_HappyPath_CDP_01/PL_ZSI-2026-0614.pdf",
+    "doc_type": "packing_list",
+    "fields": {
+      "packing_list_number": "ZSI-2026-0614-PL",
+      "document_date": "10-JUN-2026",
+      "exporter_name": "ZHEJIANG SUNRISE INDUSTRIAL CO., LTD.",
+      "importer_name": "PT. CAKRA MANUFAKTUR INDONESIA",
+      "bl_number": "MAEU-CT-08842",
+      "container_numbers": [
+        "MRKU1234567",
+        "MRKU2345678",
+        "MRKU3456789"
+      ],
+      "total_packages": "480 CARTONS",
+      "net_weight": "15290.0",
+      "gross_weight": "16250.0"
+    }
+  },
+  "f91be8a9e3eecb12c38b1a091f7561947fe7ea4a8f0d9e73d4c4ac6308c37336": {
+    "file": "CIPL_HappyPath_CDP_01/Invoice_ZSI-2026-0614.pdf",
+    "doc_type": "invoice",
+    "fields": {
+      "invoice_number": "ZSI-2026-0614",
+      "document_date": "10-JUN-2026",
+      "exporter_name": "ZHEJIANG SUNRISE INDUSTRIAL CO., LTD.",
+      "importer_name": "PT. CAKRA MANUFAKTUR INDONESIA",
+      "importer_npwp": "01.234.567.8-407.000",
+      "importer_nib": "8120012345678",
+      "incoterms": "CIF CIKARANG DRY PORT",
+      "currency": "USD",
+      "fob_value": "USD 150,625.00",
+      "freight_value": "USD 4,500.00",
+      "insurance_value": "USD 325.00",
+      "cif_value": "USD 155,450.00",
+      "hs_codes": [
+        "84807900"
+      ]
+    }
+  },
+  "82b314e7609e31682b27adf2efb95eea91111a6050c0593c4b95e04cdb09f0cb": {
+    "file": "CIPL_Rejected_CDP_01/BL_EGLV560500223104.pdf",
+    "doc_type": "bill_of_lading",
+    "fields": {
+      "bl_number": "EGLV560500223104",
+      "bl_date": "03-JUL-2026",
+      "exporter_name": "GUANGZHOU EVERBRIGHT CHEMICALS & HARDWARE CO., LTD.",
+      "importer_name": "PT. NUSANTARA KIMIA PRATAMA",
+      "vessel_name": "EVERGREEN SPRING",
+      "voyage_number": "0088E",
+      "port_of_loading": "SHANGHAI, CHINA (CNSHA)",
+      "port_of_discharge": "CIKARANG DRY PORT, INDONESIA (IDJBK)",
+      "container_numbers": [
+        "EGHU1122334",
+        "EGHU3344556"
+      ],
+      "total_packages": "500 CTNS",
+      "gross_weight": "8960.0 KGS"
+    }
+  },
+  "98fbe09b671d226af8884747386584613df06359f96f0f8ac4dfb9392e483e80": {
+    "file": "CIPL_Rejected_CDP_01/PL_GEC-2026-0311.pdf",
+    "doc_type": "packing_list",
+    "fields": {
+      "packing_list_number": "GEC-2026-0311-PL",
+      "document_date": "01-JUL-2026",
+      "exporter_name": "GUANGZHOU EVERBRIGHT CHEMICALS & HARDWARE CO., LTD.",
+      "importer_name": "PT. NUSANTARA KIMIA PRATAMA",
+      "bl_number": "EGLV560500223104",
+      "container_numbers": [
+        "EGHU1122334",
+        "EGHU3344556"
+      ],
+      "total_packages": "480 CARTONS",
+      "net_weight": "8350.0",
+      "gross_weight": "8960.0"
+    }
+  },
+  "8def3fa272a42dcc28e4dc898d6122c865eb332da549d1e3a4b072cbbddae440": {
+    "file": "CIPL_Rejected_CDP_01/Invoice_GEC-2026-0311.pdf",
+    "doc_type": "invoice",
+    "fields": {
+      "invoice_number": "GEC-2026-0311",
+      "document_date": "01-JUL-2026",
+      "exporter_name": "GUANGZHOU EVERBRIGHT CHEMICALS & HARDWARE CO., LTD.",
+      "importer_name": "PT. NUSANTARA KIMIA PRATAMA",
+      "importer_npwp": "02.345.678.9-408.000",
+      "importer_nib": "812001234567",
+      "incoterms": "CIF CIKARANG DRY PORT",
+      "currency": "USD",
+      "fob_value": "USD 13,600.00",
+      "freight_value": "USD 950.00",
+      "insurance_value": "USD 68.00",
+      "cif_value": "USD 12,500.00",
+      "hs_codes": [
+        "731990"
+      ]
+    }
+  }
+}
