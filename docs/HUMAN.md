@@ -28,12 +28,11 @@ Di `eval/fixtures/` ada 8 PDF (Cordelia, Evergreen, Hapag, MSC, Maersk). Hak pak
 2. Itu tidak menghapusnya dari riwayat git. Untuk benar-benar hilang, buat repo menjadi privat, atau tulis ulang riwayatnya. Itu keputusanmu.
 
 ## Coba Docker sekali (opsional, sekitar 10 menit)
-`docker-compose.yml` sudah lolos cek format, tetapi belum pernah dijalankan karena Docker mati.
+Tidak wajib: CI di GitHub sudah menjalankannya di Linux, dari unggah sampai diterima, dengan memori 443 MiB (`docs/evidence/docker-stats-ci.md`). Di komputermu sendiri belum pernah dicoba.
 1. Buka Docker Desktop, tunggu sampai siap.
 2. Salin `.env.example` menjadi `.env`, lalu ganti `POSTGRES_PASSWORD` dan `APP_DB_PASSWORD` (huruf dan angka saja, dua yang berbeda).
 3. Di folder repo jalankan `docker compose up -d --build`, lalu `docker compose ps`. `db` dan `api` harus `healthy`.
-4. Untuk R13: kirim satu set dokumen sampai selesai, lalu `docker stats --no-stream > docs/evidence/docker-stats.txt`. Jumlahnya harus di bawah 2 GB.
-5. Selesai: `docker compose down`.
+4. Selesai: `docker compose down`.
 
 ## Demo online di Vercel (tidak perlu dilakukan, hanya perlu tahu)
 Proyek Vercel `tradeflow-ai` membangun `Dockerfile.vercel` tiap kali `main` berubah. Setelannya: framework `container`, wilayah `sin1`, `PORT=3000`.

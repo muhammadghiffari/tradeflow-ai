@@ -27,7 +27,7 @@ Each finding was checked with a test or a search in the whole tree. The status s
    - **Problem:** The last stage copied a folder that the build never makes. It also took packages from another registry and ignored the lockfile, so nobody knew which versions were inside.
    - **Fix:** One short recipe with the locked packages and a real build.
    - **If we skip it:** `compose.prod.yaml` cannot start.
-   - **Status:** rewritten in `1169f1f`. **Not shown:** Docker is off, so the new recipe was never built.
+   - **Status:** rewritten in `1169f1f`. CI builds it and opens the app in every run (job `compose`).
 
 ## Should fix
 

@@ -1,4 +1,4 @@
-# NOT SHOWN: Docker was not running when this was written; never started.
+# CI starts this and sends one set of documents through it (.github/workflows/ci.yml, job compose).
 # First: copy .env.example to .env and set both passwords. Then: docker compose up -d --build
 name: tradeflow
 

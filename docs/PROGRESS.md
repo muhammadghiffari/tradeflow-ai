@@ -1,6 +1,6 @@
 # Progress v6
 
-Branch `v6/end-to-end`, local only. One block per task: status, the command that proves it, the result.
+Built on the branch `v6/end-to-end`, local only until 25 December 2026, then pull request [3](https://github.com/muhammadghiffari/tradeflow-ai/pull/3). A "not run" below was true when its task ended; the tables at the end are the state now. One block per task: status, the command that proves it, the result.
 
 ## Setup: done
 - Clone, push address `PUSH-DIMATIKAN`, handover pack and 12 project skills: commit `b7269f8`.
@@ -163,8 +163,17 @@ Until later tasks: the API has only `/health`, the web app has no working sign-i
 - Demo with one command: `uv run --project apps/api python demo.py`. Run on 2026-12-25: ready after 50 s, one shipment sent through `http://127.0.0.1:3000` from upload to `accepted`, an old version refused with 409, exit code 0, nothing listening afterwards.
 - No carrier PDF in the demo: `uv run pytest -q tests/test_demo.py` gives `2 passed`.
 - `compose.prod.yaml` (https in front, everything else on 127.0.0.1) and `scripts/backup.sh`. `docker compose -f docker-compose.yml -f compose.prod.yaml config -q` accepts the files. **Not shown**: neither was ever started.
-- R13 **not shown**: no `docker stats`. Without Docker the five programs together use 399 MB (`docs/evidence/memory-without-docker.md`).
-- **Not done, needs the owner**: deployment, public demo, CI on GitHub, the video, the tag `v6.0.0`. Steps in `docs/HUMAN.md`.
+- R13: not shown on this computer (without Docker the five programs together use 399 MB, `docs/evidence/memory-without-docker.md`). Shown later in CI, see the next block.
+- **Not done, needs the owner**: the video, the tag `v6.0.0`. Steps in `docs/HUMAN.md`.
+
+## Added after the plan: picture quality and the online demo
+
+Asked for by the owner on 25 December 2026, together with the push, the pull request and the merge.
+
+- **Picture quality** (`apps/api/src/modules/intake/quality.py`): brightness, contrast, sharpness, size and even light are measured at upload, before any model reads. A page that cannot be read is refused with advice for a new photo; a doubtful one goes on with a warning. `uv run pytest -q tests/intake`. The limits were set on 15 sample pages that a program damaged step by step. **Not shown**: photos from a real phone.
+- **Docker, by CI** (job `compose`): `docker-compose.yml` is built and started, and one set of documents goes from upload to `accepted`. All containers together use 443 MiB (`docs/evidence/docker-stats-ci.md`), so R13 passes. `compose.prod.yaml` was still never started.
+- **Online demo** (`Dockerfile.vercel`, job `online-demo`): one container with the stub provider only. Each visitor gets an own empty company. The data goes when the container stops.
+- The first version on Vercel failed: every page after the sign-in said that the server gave no answer, because the web server used the address of the old version. CI did not see it, because its check never opened a page. Now it does, with that old setting present.
 
 ## Final check, 25 December 2026
 
@@ -202,15 +211,15 @@ Test files are in `apps/api/tests`.
 | R10 append-only history | **pass** | `audit/test_protection.py`: one changed row gives exit code 1. Cut-off newest rows show only against a code noted elsewhere |
 | R11 only the own company | **pass** | 404 in `review/test_review.py`, `intake/test_upload.py`, `audit/test_history.py` |
 | R12 honest evaluation | **fail, open** | dev and smoke are scored and can be calculated again. The final test needs 20 labelled documents: 5 exist, **15 missing**. Gemini and Ollama were never scored |
-| R13 three containers under 2 GB | **not shown** | Docker was off. The five programs without Docker: 399 MB |
+| R13 three containers under 2 GB | **pass** in CI | All five containers together: 443 MiB (`docs/evidence/docker-stats-ci.md`) |
 
 ### "Done means"
 
 | Condition | Result |
 |---|---|
-| All R1 to R13 pass | **fail**: 11 pass, R12 open, R13 not shown |
-| CI green on `main` | **not shown**: nothing was pushed, by order |
-| Public demo with fictional data | **fail**: no deployment, by order. The local demo works |
+| All R1 to R13 pass | **fail**: 12 pass, R12 open |
+| CI green on `main` | **not shown**: PR 3 at `d7b3060` has all four CI jobs green, including `online-demo`, but `main` is not merged and its CI is unproven. GitGuardian is red with five false positives, recorded in handover section 7.2 |
+| Public demo with fictional data | **fail**: the Vercel preview leads to the login, so `/upload` is not verified yet. The local demo works |
 | README shows only supported numbers | **pass**; the handwritten row rests on the training report only |
 | Three-minute video | **fail**: the owner records it, steps in `HUMAN.md` |
 

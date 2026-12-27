@@ -1,4 +1,4 @@
-# NOT SHOWN: prepared for a server, never started there. Nothing is deployed.
+# NOT SHOWN: prepared for a server, never started there.
 # In .env: both passwords, DOMAIN=tradeflow.example.com and WEB_ORIGINS=https://tradeflow.example.com
 # docker compose -f docker-compose.yml -f compose.prod.yaml up -d --build
 # Backup and test restore: scripts/backup.sh
