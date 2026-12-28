@@ -7,7 +7,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import BinaryIO
 
-from sqlalchemy import DateTime, FetchedValue, ForeignKey, func, select
+from sqlalchemy import DateTime, FetchedValue, ForeignKey, func, select, update
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, Session, mapped_column, relationship, selectinload
 
 from ...db import Base
@@ -59,6 +60,7 @@ class Document(Base):
     mime: Mapped[str]
     size: Mapped[int]
     warning: Mapped[str | None]  # what makes this scan or photo hard to read, and what helps
+    page_kinds: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))  # all pages, in order: text or image
 
 
 def create_batch(session: Session, user: CurrentUser, uploads: Sequence[tuple[str, str, BinaryIO]]) -> Batch:
@@ -116,6 +118,11 @@ def get_batch(session: Session, company_id: uuid.UUID, batch_id: uuid.UUID) -> B
 def documents_of(session: Session, batch_id: uuid.UUID) -> list[Document]:
     """For the worker, which acts for every company."""
     return session.get_one(Batch, batch_id).documents
+
+
+def set_page_kinds(session: Session, document_id: uuid.UUID, kinds: Sequence[str]) -> None:
+    """Record what every page of the document is, as extraction read it."""
+    session.execute(update(Document).where(Document.id == document_id).values(page_kinds=list(kinds)))
 
 
 def file_of(document: Document) -> Path:
