@@ -235,3 +235,171 @@ def test_severity_comes_from_the_file_and_a_wrong_one_is_an_error(tmp_path, monk
     edited_rules(tmp_path, monkeypatch, "CV008", severity="error")
     with pytest.raises(ValueError, match="error"):
         check(packing_list__total_packages="1 CTN")
+
+
+# --- shadow compact review ---
+
+VALID_CONTAINER = "CSQU3054383"
+
+
+def clean(**changes):
+    """The happy set with real digital metadata and valid ISO 6346 container check digits."""
+    pairs = rows(**{"bill_of_lading__container_numbers": [VALID_CONTAINER],
+                    "packing_list__container_numbers": [VALID_CONTAINER], **changes})
+    for document, field in pairs:
+        document.filename = f"{document.doc_type}.pdf"
+        document.sha256 = hashlib.sha256(document.doc_type.encode()).hexdigest()
+        document.mime = "application/pdf"
+        document.size = 1
+        document.warning = None
+        field.source = "text_layer"
+        field.page = 1
+        field.reason = None
+        document.page_kinds = ["text"]
+        if field.status == "edited":
+            field.status = "ok"
+    return pairs
+
+
+def explains(result, *words):
+    text = " ".join(result.reasons).lower()
+    return any(word in text for word in words)
+
+
+def test_compact_review_is_eligible_for_a_clean_digital_batch():
+    result = ready(clean())
+    assert (result.status, result.findings) == ("ready", [])
+    assert result.compact_review is True
+    assert result.reasons == []
+
+
+def test_compact_review_needs_zero_weight_difference_not_one_kg():
+    result = ready(clean(packing_list__gross_weight="16251.0"))
+    assert (result.status, result.findings) == ("ready", [])
+    assert result.compact_review is False
+    assert explains(result, "weight")
+
+
+def test_compact_review_needs_zero_package_difference():
+    result = ready(clean(packing_list__total_packages="479 CARTONS"))
+    assert result.status == "blocked"
+    assert [finding.rule_id for finding in result.findings] == ["CV008"]
+    assert result.compact_review is False
+    assert explains(result, "package")
+
+
+def test_compact_review_requires_the_same_package_unit():
+    result = ready(clean(packing_list__total_packages="480 PALLETS"))
+    assert (result.status, result.findings) == ("ready", [])
+    assert result.compact_review is False
+    assert explains(result, "unit", "pallet")
+
+
+def test_compact_review_uses_exact_decimal_cif():
+    exact = ready(clean(invoice__fob_value="100.10", invoice__freight_value="200.20",
+                        invoice__insurance_value="50.00", invoice__cif_value="350.30"))
+    assert (exact.status, exact.findings) == ("ready", [])
+    assert exact.compact_review is True
+    assert exact.reasons == []
+
+    off = ready(clean(invoice__fob_value="100.10", invoice__freight_value="200.20",
+                      invoice__insurance_value="50.00", invoice__cif_value="350.31"))
+    assert (off.status, off.findings) == ("ready", [])
+    assert off.compact_review is False
+    assert explains(off, "cif")
+
+
+def test_compact_review_uses_the_container_check_digit_without_changing_cv005():
+    result = ready(clean(bill_of_lading__container_numbers=["CSQU3054380"],
+                         packing_list__container_numbers=["CSQU3054380"]))
+    assert (result.status, result.findings) == ("ready", [])
+    assert result.compact_review is False
+    assert explains(result, "check digit", "iso 6346", "bic", "container")
+
+
+@pytest.mark.parametrize("container", ["CSQJ3054386", "CSQZ3054387"])
+def test_compact_review_rejects_a_valid_check_digit_without_the_u_prefix(container):
+    result = ready(clean(bill_of_lading__container_numbers=[container],
+                         packing_list__container_numbers=[container]))
+    assert (result.status, result.findings) == ("ready", [])
+    assert result.compact_review is False
+    assert explains(result, "container", "prefix", "iso 6346", "6346")
+
+
+def test_compact_review_is_blocked_by_a_warning_without_changing_ready():
+    result = ready(clean(packing_list__exporter_name="OTHER TRADING LTD"))
+    assert (result.status, [finding.severity for finding in result.findings]) == ("ready", ["WARNING"])
+    assert result.compact_review is False
+    assert explains(result, "warning", "cv014")
+
+
+def test_compact_review_is_blocked_by_not_checked_without_changing_ready():
+    result = ready(clean(packing_list__bl_number=None))
+    assert (result.status, [finding.severity for finding in result.findings]) == ("ready", ["NOT_CHECKED"])
+    assert result.compact_review is False
+    assert explains(result, "not checked", "not_checked", "cv006")
+
+
+@pytest.mark.parametrize("missing", ["mime", "source", "page"])
+def test_compact_review_needs_complete_text_metadata(missing):
+    pairs = clean()
+    document, field = pairs[0]
+    if missing == "mime":
+        document.mime = None
+    elif missing == "source":
+        field.source = None
+    else:
+        field.page = None
+    result = ready(pairs)
+    assert result.status == "ready"
+    assert result.compact_review is False
+    assert result.reasons
+    assert explains(result, "metadata", "mime", "source", "page", "text", "pdf")
+
+
+def test_compact_review_rejects_an_image_page():
+    pairs = clean()
+    for document, field in pairs:
+        if document.doc_type == PL:
+            field.source = "image"
+            field.reason = "read_from_image"
+            field.status = "needs_check"
+    result = ready(pairs)
+    assert result.status == "blocked"
+    assert result.compact_review is False
+    assert explains(result, "image", "scan", "photo", "text")
+
+
+def test_compact_review_rejects_mixed_text_and_image_pages_even_when_ready():
+    pairs = clean()
+    field = next(field for document, field in pairs
+                 if document.doc_type == PL and field.key == "total_packages")
+    field.source = "image"
+    result = ready(pairs)
+    assert (result.status, result.findings) == ("ready", [])
+    assert result.compact_review is False
+    assert explains(result, "mixed", "image", "scan", "text")
+
+
+def test_compact_review_needs_all_page_metadata():
+    pairs = clean()
+    result = ready(pairs)
+    assert result.compact_review is True
+    for document, _ in pairs:
+        if document.doc_type == PL:
+            document.page_kinds = None
+    result = ready(pairs)
+    assert result.status == "ready"
+    assert result.compact_review is False
+    assert explains(result, "metadata", "page")
+
+
+def test_compact_review_rejects_mixed_document_pages_even_when_fields_are_text_layer():
+    pairs = clean()
+    for document, _ in pairs:
+        if document.doc_type == PL:
+            document.page_kinds = ["text", "image"]
+    result = ready(pairs)
+    assert (result.status, result.findings) == ("ready", [])
+    assert result.compact_review is False
+    assert explains(result, "mixed", "image", "scan", "text", "page")

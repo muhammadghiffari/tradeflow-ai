@@ -2,7 +2,7 @@
 
 import re
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 from typing import Any
@@ -28,11 +28,27 @@ class FieldRef:
 
 
 @dataclass(frozen=True)
+class DocumentEvidence:
+    mime: str | None
+    warning: str | None = None
+    page_kinds: tuple[str, ...] | None = None
+
+
+@dataclass(frozen=True)
+class FieldEvidence:
+    source: str | None
+    page: int | None
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
 class BatchData:
     """The three documents as they are now, with the corrections of a person."""
 
     values: dict[FieldRef, Any]  # in the fixed forms of extraction/checks.py; null is left out or None
     open_fields: list[FieldRef]  # still waiting for a person
+    documents: dict[str, DocumentEvidence] = field(default_factory=dict)
+    evidence: dict[FieldRef, FieldEvidence] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -151,3 +167,181 @@ def _name(key: str) -> str:
 
 def _shown(value: str | list[str]) -> str:
     return ", ".join(value) if isinstance(value, list) else value
+
+
+# --- shadow compact review (D97) ---
+
+_PACKAGE_FAMILIES = {
+    "CTN": "CARTON", "CTNS": "CARTON", "CARTON": "CARTON", "CARTONS": "CARTON",
+    "PKG": "PACKAGE", "PKGS": "PACKAGE", "PACKAGE": "PACKAGE", "PACKAGES": "PACKAGE",
+    "PLT": "PALLET", "PLTS": "PALLET", "PALLET": "PALLET", "PALLETS": "PALLET",
+}
+
+
+def compact_review(config: dict, batch: BatchData, findings: list[Finding], ready: bool) -> tuple[bool, list[str]]:
+    """Shadow recommendation only (D97); it never approves or submits anything."""
+    if not config.get("enabled", True):
+        return False, ["Compact review is disabled in validation_rules.json."]
+    reasons: list[str] = []
+    _compact_evidence(config, batch, reasons)
+    _compact_findings(config, findings, reasons)
+    _compact_measurements(config, batch, reasons)
+    if not ready and not reasons:
+        reasons.append("Batch is not ready for approval.")
+    return not reasons, reasons
+
+
+def _compact_evidence(config: dict, batch: BatchData, reasons: list[str]) -> None:
+    document_issues = []
+    for doc_type in extraction.KEYS:
+        document = batch.documents.get(doc_type)
+        if document is None:
+            document_issues.append(f"{doc_type}: metadata missing")
+            continue
+        if config.get("require_pdf", True) and document.mime != "application/pdf":
+            document_issues.append(f"{doc_type}: mime is {document.mime!r}, not application/pdf")
+        if document.warning:
+            document_issues.append(f"{doc_type}: scan warning {document.warning!r}")
+        if config.get("require_text_layer", True):
+            kinds = document.page_kinds
+            if not isinstance(kinds, tuple) or not kinds or any(not isinstance(kind, str) for kind in kinds):
+                document_issues.append(f"{doc_type}: all-page metadata missing")
+            elif any(kind != "text" for kind in kinds):
+                pages = ", ".join(str(number) for number, kind in enumerate(kinds, 1) if kind != "text")
+                label = "mixed text and image" if any(kind == "text" for kind in kinds) else "scanned or image"
+                document_issues.append(f"{doc_type}: {label} pages in all-page metadata ({pages})")
+    if document_issues:
+        reasons.append("Text metadata is not complete for a digital PDF: " + "; ".join(document_issues) + ".")
+
+    field_issues = []
+    for doc_type, keys in extraction.KEYS.items():
+        for key in keys:
+            ref = FieldRef(doc_type, key)
+            evidence = batch.evidence.get(ref)
+            if evidence is None:
+                field_issues.append(f"{doc_type}.{key}: metadata missing")
+                continue
+            problems = []
+            if config.get("require_text_layer", True):
+                if evidence.source is None:
+                    problems.append("source missing")
+                elif evidence.source != "text_layer":
+                    problems.append(f"source is {evidence.source}, not text_layer")
+            if config.get("require_page_metadata", True) and (
+                    not isinstance(evidence.page, int) or isinstance(evidence.page, bool) or evidence.page < 1):
+                problems.append("page missing")
+            if evidence.reason:
+                problems.append(f"reason is {evidence.reason}")
+            if problems:
+                field_issues.append(f"{doc_type}.{key}: {', '.join(problems)}")
+    if field_issues:
+        reasons.append("Text evidence metadata is missing or from an image/scan/mixed page: "
+                       + "; ".join(field_issues) + ".")
+
+
+def _compact_findings(config: dict, findings: list[Finding], reasons: list[str]) -> None:
+    rejected = {str(severity).upper() for severity in config.get("reject_severities", ["WARNING", "NOT_CHECKED"])}
+    for finding in findings:
+        severity = str(finding.severity).upper()
+        if severity == Severity.ERROR or severity in rejected:
+            reasons.append(f"{finding.rule_id} {severity}: {finding.message}")
+
+
+def _compact_measurements(config: dict, batch: BatchData, reasons: list[str]) -> None:
+    _compact_weight(config, batch, reasons)
+    _compact_packages(config, batch, reasons)
+    _compact_cif(config, batch, reasons)
+    _compact_containers(config, batch, reasons)
+
+
+def _compact_weight(config: dict, batch: BatchData, reasons: list[str]) -> None:
+    refs = _places("gross_weight")
+    numbers = {ref: _number(batch, ref) for ref in refs}
+    if len(refs) < 2 or any(number is None for number in numbers.values()):
+        reasons.append("Gross weight is missing for the exact weight check.")
+        return
+    if _outside_tolerance(list(numbers.values()), config.get("weight_tolerance_pct", 0)):
+        said = ", ".join(f"the {_document(ref)} says {_value(batch, ref)}" for ref in refs)
+        reasons.append(f"Gross weight must match with zero difference for compact review: {said}.")
+
+
+def _compact_packages(config: dict, batch: BatchData, reasons: list[str]) -> None:
+    refs = _places("total_packages")
+    parsed: dict[FieldRef, tuple[Decimal, str] | None] = {}
+    for ref in refs:
+        raw = _value(batch, ref)
+        parts = raw.split() if isinstance(raw, str) else []
+        number = _number(batch, ref)
+        parsed[ref] = (number, parts[1].upper()) if len(parts) == 2 and number is not None else None
+    if len(refs) < 2 or any(item is None for item in parsed.values()):
+        reasons.append("Package count and unit are missing for the exact package check.")
+        return
+    items = [item for item in parsed.values() if item is not None]
+    if _outside_tolerance([number for number, _ in items], config.get("package_tolerance_pct", 0)):
+        said = ", ".join(f"the {_document(ref)} says {_value(batch, ref)}" for ref in refs)
+        reasons.append(f"Package count must match with zero difference for compact review: {said}.")
+    if config.get("same_package_unit", True):
+        families = {_PACKAGE_FAMILIES.get(unit) for _, unit in items}
+        if None in families or len(families) != 1:
+            said = ", ".join(f"the {_document(ref)} says {_value(batch, ref)}" for ref in refs)
+            reasons.append(f"Package unit must be the same for compact review: {said}.")
+
+
+def _compact_cif(config: dict, batch: BatchData, reasons: list[str]) -> None:
+    if not config.get("exact_cif", True):
+        return
+    refs = {key: FieldRef("invoice", key) for key in ("cif_value", "fob_value", "freight_value", "insurance_value")}
+    numbers = {key: _number(batch, ref) for key, ref in refs.items()}
+    if any(number is None for number in numbers.values()):
+        reasons.append("CIF cannot be checked exactly for compact review: CIF, FOB, freight or insurance is missing.")
+        return
+    expected = numbers["fob_value"] + numbers["freight_value"] + numbers["insurance_value"]
+    if numbers["cif_value"] != expected:
+        reasons.append(f"CIF must equal FOB + freight + insurance exactly in Decimal for compact review: "
+                       f"{numbers['cif_value']} != {expected}.")
+
+
+def _compact_containers(config: dict, batch: BatchData, reasons: list[str]) -> None:
+    if not config.get("container_check_digit", True):
+        return
+    numbers = set()
+    for ref in _places("container_numbers"):
+        value = _value(batch, ref)
+        if isinstance(value, list):
+            numbers.update(value)
+        elif isinstance(value, str):
+            numbers.add(value)
+    if not numbers:
+        reasons.append("Container number is missing for the ISO 6346 check digit check.")
+        return
+    invalid = []
+    for number in sorted(numbers):
+        expected = _container_check_digit(number)
+        if expected is None or int(number[-1]) != expected:
+            invalid.append(f"{number} (expected {expected})")
+    if invalid:
+        reasons.append("Container number has an invalid ISO 6346/BIC prefix or check digit: " + ", ".join(invalid) + ".")
+
+
+def _outside_tolerance(numbers: list[Decimal], tolerance_pct: Any) -> bool:
+    if len(set(numbers)) <= 1:
+        return False
+    tolerance = Decimal(str(tolerance_pct))
+    if tolerance == 0:
+        return True
+    return (max(numbers) - min(numbers)) * 100 > tolerance * max(numbers)
+
+
+def _container_check_digit(number: str) -> int | None:
+    if not re.fullmatch(r"[A-Z]{3}U[0-9]{7}", number):
+        return None
+    values = {str(digit): digit for digit in range(10)}
+    value = 10
+    for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
+        while value % 11 == 0:
+            value += 1
+        values[letter] = value
+        value += 1
+    total = sum(values[char] * (2 ** index) for index, char in enumerate(number[:10]))
+    remainder = total % 11
+    return 0 if remainder == 10 else remainder

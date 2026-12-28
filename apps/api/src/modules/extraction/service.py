@@ -78,6 +78,7 @@ def read_batch(batch_id: uuid.UUID) -> None:
                  "page": field.page, "reason": field.reason, "status": "needs_check", "source": "image"}
                 for key, field in extraction.fields.items()
             ])
+            intake.set_page_kinds(session, document.id, [page.kind for page in pages])
 
 
 def check_batch(batch_id: uuid.UUID) -> None:
