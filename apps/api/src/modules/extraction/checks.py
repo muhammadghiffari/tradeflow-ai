@@ -84,7 +84,7 @@ class EditRefused(Exception):  # noqa: N818
     """What a person typed cannot be saved; the text is for that person."""
 
 
-def edited_value(key: str, typed: Any) -> tuple[Any, str | None]:
+def edited_value(key: str, typed: Any, currency: str | None = None) -> tuple[Any, str | None]:
     """(value, note) in the same fixed form as a checked answer. A person may overrule where a value stands in the
     document, but a value that can be read in two ways is refused."""
     try:
@@ -93,6 +93,8 @@ def edited_value(key: str, typed: Any) -> tuple[Any, str | None]:
         items = _texts(key, typed)
         if key in NUMBERS and len(items[0]) > 30:
             raise _Bad("not_a_number")
+        if currency and items[0].upper().startswith(currency + " "):
+            items[0] = items[0][4:]
         if key.endswith("_value") and re.search(r"[^0-9.,\s-]", items[0]):  # the currency has its own field
             raise _Bad("money_unit")
         value, reason, note, _ = _clean(key, items, [])
@@ -137,12 +139,23 @@ def _check(key: str, raw: Any, pages: list[Page], read_on: int | None) -> FieldV
     except _Bad as bad:
         return FieldValue(None, page=read_on, reason=str(bad), source=source)
 
+    if key.endswith("_value"):
+        currencies = _currencies(items[0])
+        if len(currencies) == 1:
+            note = next(iter(currencies))
     field = FieldValue(value, page=read_on, reason=reason, note=note, source=source)
     if not typed:
         return replace(field, reason=reason or "read_from_image")
     places = [[(page, i) for page in typed for i in _find(key, page.words, text)] for text in printed]
     if not all(places):
         return replace(field, reason=reason or "not_in_text")
+    if key.endswith("_value"):
+        nearby = {code for page, i in places[0] for code in _currencies(*(w.text for w in _beside(page.words, i)))}
+        codes = nearby or _currencies(*(page.text for page in typed))
+        if len(codes) == 1:
+            field = replace(field, note=next(iter(codes)))
+        elif len(nearby) > 1:
+            reason = reason or "other_currency"
     return replace(field, page=places[0][0][0].number, reason=reason or _wrong_place(key, items[0], value, places, typed))
 
 
@@ -271,7 +284,7 @@ def _amount(key: str, text: str, pages: list[Page]) -> tuple[str, str | None]:
             raise _Bad("weight_unit")
     elif unit not in MONEY_SIGNS:
         raise _Bad("money_unit")
-    number = parse_number(match[0])
+    number = parse_number(text)
     if number.value is None:
         raise _Bad("ambiguous_number")
     return format(number.value, "f"), "ambiguous_number" if number.ambiguous else None

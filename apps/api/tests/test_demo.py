@@ -16,7 +16,9 @@ def _hashes(folder):
 def test_the_demo_has_no_carrier_form():
     carrier, sample = _hashes(REPO / "eval/fixtures"), _hashes(SETS)
 
-    assert len(carrier) == 8
+    golden = _hashes(REPO / "eval/fixtures/golden_v1")
+    assert len(carrier - golden) == 8
+    assert len(golden) == 30
     assert not carrier & (sample | set(RECORDED))
     assert set(RECORDED) <= sample  # every recorded answer belongs to a fictional file
 

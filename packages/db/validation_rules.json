@@ -1,7 +1,7 @@
 {
-  "version": "3.0.0",
-  "last_updated": "2026-12-25",
-  "description": "Rules CV001-CV014 of modules/validation. Read again for every check, so a change needs no restart. Fields are the extracted keys; a rule looks at every document that has the key. type: regex (each value, after removing the characters in `ignore`, must match completely), sum (total = the fields added up), same_number, same_value. tolerance_pct is a percentage of the larger number. severity: ERROR blocks approval, WARNING is only shown. The description ends the message that the user reads.",
+  "version": "3.1.0",
+  "last_updated": "2026-12-31",
+  "description": "Rules CV001-CV017 of modules/validation. Read again for every check, so a change needs no restart. Fields are the extracted keys; a rule looks at every document that has the key. type: regex (each value, after removing the characters in `ignore`, must match completely), sum (total = the fields added up), same_number, same_value. tolerance_pct is a percentage of the larger number. severity: ERROR blocks approval, WARNING is only shown. The description ends the message that the user reads.",
   "compact_review": {
     "enabled": true,
     "shadow_only": true,
@@ -158,6 +158,35 @@
       "type": "same_value",
       "fields": ["exporter_name"],
       "severity": "WARNING"
+    },
+    {
+      "id": "CV015",
+      "name": "Package unit match",
+      "description": "Use the same package unit on the bill of lading and packing list.",
+      "active": true,
+      "type": "package_unit",
+      "generic_severity": "WARNING",
+      "generic_description": "One document only says packages. Verify the specific unit on the other document.",
+      "fields": ["total_packages"],
+      "severity": "ERROR"
+    },
+    {
+      "id": "CV016",
+      "name": "Weight order",
+      "description": "Net weight cannot exceed gross weight on the packing list.",
+      "active": true,
+      "type": "weight_order",
+      "fields": ["net_weight", "gross_weight"],
+      "severity": "ERROR"
+    },
+    {
+      "id": "CV017",
+      "name": "Invoice currency",
+      "description": "Check each amount against the invoice currency. Do not add amounts in different currencies.",
+      "active": true,
+      "type": "currency",
+      "fields": ["currency", "fob_value", "freight_value", "insurance_value", "cif_value"],
+      "severity": "ERROR"
     }
   ]
 }

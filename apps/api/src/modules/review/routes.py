@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
@@ -17,6 +17,10 @@ SignedIn = Annotated[CurrentUser, Depends(current_user)]
 
 class Seen(BaseModel):
     version: int = Field(ge=1, lt=2**31, description="the version of the batch that the person had on screen")
+
+
+class Confirmation(Seen):
+    decision: Literal["not_applicable", "operator_exception"] | None = None
 
 
 class Edit(Seen):
@@ -46,9 +50,9 @@ def edit_field(batch_id: uuid.UUID, field_id: uuid.UUID, body: Edit, user: Signe
 
 
 @router.post("/{batch_id}/fields/{field_id}/confirm")
-def confirm_field(batch_id: uuid.UUID, field_id: uuid.UUID, body: Seen, user: SignedIn) -> Changed:
+def confirm_field(batch_id: uuid.UUID, field_id: uuid.UUID, body: Confirmation, user: SignedIn) -> Changed:
     with service.http_errors():
-        return Changed.model_validate(service.confirm(batch_id, field_id, body.version, user))
+        return Changed.model_validate(service.confirm(batch_id, field_id, body.version, user, body.decision))
 
 
 @router.post("/{batch_id}/approve")

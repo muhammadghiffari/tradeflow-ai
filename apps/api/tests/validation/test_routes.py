@@ -105,20 +105,20 @@ def test_validation_route_compact_review_is_true_for_a_clean_digital_batch(make_
 @pytest.mark.parametrize("changes,status,words", [
     ({"packing_list__gross_weight": "16251.0"}, "ready", ("weight",)),
     ({"packing_list__total_packages": "479 CARTONS"}, "blocked", ("package",)),
-    ({"packing_list__total_packages": "480 PALLETS"}, "ready", ("unit", "pallet")),
+    ({"packing_list__total_packages": "480 PALLETS"}, "blocked", ("unit", "pallet")),
     ({"invoice__fob_value": "100.10", "invoice__freight_value": "200.20",
       "invoice__insurance_value": "50.00", "invoice__cif_value": "350.31"}, "ready", ("cif",)),
     ({"bill_of_lading__container_numbers": ["CSQU3054380"],
       "packing_list__container_numbers": ["CSQU3054380"]}, "ready", ("check digit", "container", "6346", "bic")),
     ({"packing_list__exporter_name": "OTHER TRADING LTD"}, "ready", ("warning", "cv014")),
-    ({"packing_list__bl_number": None}, "ready", ("not checked", "not_checked", "cv006")),
+    ({"packing_list__bl_number": None}, "blocked", ("not checked", "not_checked", "cv006")),
 ])
 def test_validation_route_compact_review_explains_each_reason(changes, status, words, make_user, sign_in):
     client, url = stored(make_user, sign_in, **changes)
     body = client.get(url).json()
     assert body["status"] == status
     if status == "blocked":
-        assert any(finding["severity"] == "ERROR" for finding in body["findings"])
+        assert body["open_fields"] or any(finding["severity"] == "ERROR" for finding in body["findings"])
     else:
         assert all(finding["severity"] != "ERROR" for finding in body["findings"])
     assert body["compact_review"] is False

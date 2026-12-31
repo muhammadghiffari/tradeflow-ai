@@ -65,6 +65,12 @@ def of_action(session: Session, batch_id: uuid.UUID, action: str) -> list[AuditL
     return list(session.scalars(select(AuditLog).where(AuditLog.batch_id == batch_id, AuditLog.action == action)))
 
 
+def field_value(key: str, value: Any) -> Any:
+    if value is not None and (key.startswith(("importer_", "exporter_")) or key.endswith("_value")):
+        return "[redacted]"
+    return value
+
+
 def record(
     session: Session, *, action: str, actor: str, company_id: uuid.UUID, batch_id: uuid.UUID | None = None,
     user_id: uuid.UUID | None = None, before: Any = None, after: Any = None,

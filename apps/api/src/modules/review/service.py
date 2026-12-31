@@ -78,26 +78,45 @@ def data_sha256(data: dict) -> str:
 
 def edit(batch_id: uuid.UUID, field_id: uuid.UUID, version: int, value: Any, user: CurrentUser) -> intake.Batch:
     """Save a typed value in the fixed form of the extraction checks. None or an empty text clears the field."""
-    with _change("field.edited", batch_id, field_id, version, user) as (batch, document, field):
+    with _change("field.edited", batch_id, field_id, version, user) as (session, batch, document, field):
         if not (value.strip() if isinstance(value, str) else value):
             _check_may_be_empty(document, field)
             field.value = field.note = None
         else:
             try:
-                field.value, field.note = extraction.edited_value(field.key, value)
+                currency = None
+                if field.key.endswith("_value"):
+                    currency = next((f.value for _, f in extraction.fields_of(session, batch) if f.key == "currency"), None)
+                    if not currency:
+                        raise Refused("Check the invoice currency first.")
+                    if (field.note and field.note != currency or field.reason == "other_currency") and not (
+                            isinstance(value, str) and value.strip().upper().startswith(currency + " ")):
+                        raise Refused(f"Verify the amount and include its currency, for example {currency} 123.45.")
+                field.value, note = extraction.edited_value(field.key, value, currency)
+                field.note = currency or note
             except extraction.EditRefused as error:
                 raise Refused(str(error)) from error
-        field.status, field.source, field.page = "edited", "person", None
+        field.status = "edited" if field.value is not None else "needs_check"
+        field.reason = None if field.value is not None else "missing"
+        field.source, field.page = "person", None
     return batch
 
 
-def confirm(batch_id: uuid.UUID, field_id: uuid.UUID, version: int, user: CurrentUser) -> intake.Batch:
+def confirm(batch_id: uuid.UUID, field_id: uuid.UUID, version: int, user: CurrentUser,
+            decision: str | None = None) -> intake.Batch:
     """The person says that a flagged value is right, or that the document really has none."""
-    with _change("field.confirmed", batch_id, field_id, version, user) as (batch, document, field):
-        if field.status != "needs_check":
+    with _change("field.confirmed", batch_id, field_id, version, user) as (session, batch, document, field):
+        if field.review_status != "needs_check":
             raise Refused("This field does not wait for a check.")
         if field.value is None:
             _check_may_be_empty(document, field)
+            if decision not in extraction.EMPTY_DECISIONS:
+                raise Refused("Choose not applicable or record an operator exception.")
+        elif field.reason == "other_currency":
+            raise Refused("Verify and enter the amount with the invoice currency.")
+        elif decision is not None:
+            raise Refused("An empty-field decision requires an empty value.")
+        field.reason = decision
         field.status = "confirmed"
     return batch
 
@@ -157,7 +176,7 @@ def latest_review(session: Session, batch: intake.Batch) -> Review | None:
 
 @contextmanager
 def _change(action: str, batch_id: uuid.UUID, field_id: uuid.UUID, version: int,
-            user: CurrentUser) -> Iterator[tuple[intake.Batch, intake.Document, extraction.Field]]:
+            user: CurrentUser) -> Iterator[tuple[Session, intake.Batch, intake.Document, extraction.Field]]:
     """Around the change of one field: a new version, no approval any more, and the history."""
     with session_scope() as session:
         batch = locked(session, batch_id, version, user)
@@ -169,9 +188,8 @@ def _change(action: str, batch_id: uuid.UUID, field_id: uuid.UUID, version: int,
         [(document, field)] = found
         before = _state(batch, document, field)
 
-        yield batch, document, field
+        yield session, batch, document, field
 
-        field.reason = None
         field.updated_by, field.updated_at = user.id, func.now()
         who = {"actor": user.email, "company_id": batch.company_id, "batch_id": batch.id, "user_id": user.id}
         review = session.scalar(select(Review).where(Review.batch_id == batch.id, Review.cancelled_at.is_(None)))
@@ -195,8 +213,9 @@ def locked(session: Session, batch_id: uuid.UUID, version: int, user: CurrentUse
 
 
 def _state(batch: intake.Batch, document: intake.Document, field: extraction.Field) -> dict[str, Any]:
-    return {"doc_type": document.doc_type, "key": field.key, "value": field.value, "status": field.status,
-            "version": batch.version}
+    return {"doc_type": document.doc_type, "key": field.key, "value": audit.field_value(field.key, field.value),
+            "status": field.status,
+            "version": batch.version, "reason": field.reason}
 
 
 def _check_may_be_empty(document: intake.Document, field: extraction.Field) -> None:

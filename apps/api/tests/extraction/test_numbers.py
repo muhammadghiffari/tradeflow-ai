@@ -27,3 +27,8 @@ def test_parse_number(text, value, ambiguous):
     assert result.value == (None if value is None else Decimal(value))
     assert str(result.value) == str(value)
     assert result.ambiguous is ambiguous
+
+
+@pytest.mark.parametrize("amount", ["USD.50", "EUR,75", "USD .50"])
+def test_currency_prefix_does_not_hide_a_leading_decimal(amount):
+    assert parse_number(amount).value is None

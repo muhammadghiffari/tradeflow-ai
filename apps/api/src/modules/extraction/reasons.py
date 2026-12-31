@@ -1,6 +1,8 @@
 """Why a value needs a person, as a sentence with what to do. The same text refuses a value that a person typed."""
 
 REASONS = {
+    "not_applicable": "The operator verified that this field does not apply.",
+    "operator_exception": "Operator exception. This value could not be verified and was left empty.",
     # checks.py
     "missing": "No value was found. Type it as it is printed in the document.",
     "wrong_type": "This is not one value of a normal length. Type it as it is printed in the document.",

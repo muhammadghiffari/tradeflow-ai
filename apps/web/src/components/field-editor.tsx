@@ -9,7 +9,7 @@ export interface Editing {
   canEdit: boolean;
   onDraft: (field: Field, text: string | null) => void;
   onSave: (field: Field) => void;
-  onConfirm: (field: Field) => void;
+  onConfirm: (field: Field, decision?: "not_applicable" | "operator_exception") => void;
   onLook: (field: Field) => void;
 }
 
@@ -98,10 +98,27 @@ export function FieldEditor({
           </div>
         )}
         {canEdit && open && draft === undefined && (field.value !== null || field.may_be_empty) && (
-          <button type="button" className="btn" onClick={() => onConfirm(field)}>
-            {field.value === null ? "The document has none" : "This value is right"}
-            {ofField}
-          </button>
+          <>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => onConfirm(field, field.value === null ? "not_applicable" : undefined)}
+            >
+              {field.value === null
+                ? "The document has none (not applicable)"
+                : "This value is right"}
+              {ofField}
+            </button>
+            {field.value === null && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => onConfirm(field, "operator_exception")}
+              >
+                Record exception (cannot verify){ofField}
+              </button>
+            )}
+          </>
         )}
       </div>
     </form>

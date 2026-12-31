@@ -38,9 +38,9 @@ def get_fields(batch_id: uuid.UUID, user: SignedIn, session: DbSession) -> list[
     if batch.status == "extracting":  # what is stored now is not checked yet
         return []
     return [
-        FieldOut(doc_type=document.doc_type, message=REASONS.get(field.reason),
+        FieldOut(doc_type=document.doc_type, status=field.review_status, message=REASONS.get(field.reason),
                  may_be_empty=service.may_be_empty(document.doc_type, field.key),
-                 **{name: getattr(field, name) for name in FieldOut.model_fields if hasattr(field, name)})
+                 **{name: getattr(field, name) for name in FieldOut.model_fields if name != "status" and hasattr(field, name)})
         for document, field in service.fields_of(session, batch)
     ]
 

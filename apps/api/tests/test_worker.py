@@ -51,7 +51,7 @@ def test_drain_runs_every_due_job_and_saves_the_handlers_changes():
     assert companies() == ["1", "2"]
 
 
-def test_a_failing_handler_loses_its_changes_and_the_job_is_tried_again():
+def test_a_failing_handler_loses_its_changes_and_the_job_is_tried_again(caplog):
     job_id = add()
 
     def handler(session, job):
@@ -63,7 +63,8 @@ def test_a_failing_handler_loses_its_changes_and_the_job_is_tried_again():
 
     worker.drain()
     job = load(job_id)
-    assert (job.status, job.last_error, companies()) == ("queued", "ValueError: cannot read page 2", [])
+    assert (job.status, job.last_error, companies()) == ("queued", "ValueError", [])
+    assert "cannot read page 2" not in caplog.text
 
     make_due()
     worker.drain()
@@ -98,7 +99,7 @@ def test_dead_job_calls_its_hook_once_in_the_same_transaction():
         worker.drain()
 
     assert load(job_id).status == "dead"
-    assert companies() == ["k: LookupError: no handler for job kind 'test'"]
+    assert companies() == ["k: LookupError"]
 
 
 def test_job_whose_worker_died_five_times_calls_the_hook():
@@ -122,7 +123,7 @@ def test_a_broken_hook_does_not_keep_the_job_alive(caplog):
         worker.drain()
 
     assert load(job_id).status == "dead"
-    assert "division by zero" in caplog.text
+    assert "DataError" in caplog.text
 
 
 def test_loop_picks_up_new_jobs_until_it_is_told_to_stop():
