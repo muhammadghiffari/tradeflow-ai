@@ -13,11 +13,24 @@ Tidak perlu untuk demo: `demo.py` membuat akunnya sendiri.
    ```
 3. Buka http://localhost:3000 dan masuk. Kalau alamat web lain, isi `WEB_ORIGINS` di `.env`.
 
-## Simpan bukti riwayat di luar database (sekitar 1 menit, misalnya tiap minggu)
-Riwayat yang diubah atau dihapus di tengah pasti ketahuan. Kalau baris paling baru yang dihapus, itu hanya ketahuan dengan catatan di luar.
-1. Di `apps/api` jalankan `uv run python -m src.modules.audit.verify`.
-2. Salin baris `Last row: ...` ke tempat lain, misalnya email ke diri sendiri.
-3. Kalau nanti ada keraguan, bandingkan catatan itu dengan nomor (`id`) dan kode (`hash`) di tabel `audit_log`. Kalau barisnya tidak ada atau kodenya beda, riwayat pernah diubah.
+## Simpan checkpoint riwayat di luar database
+
+Rantai hash dapat menunjukkan perubahan atau penghapusan di tengah, tetapi pemeriksaan rantai saja tidak membuktikan bahwa bagian akhirnya masih utuh. Buat checkpoint dan simpan di tempat tepercaya yang tidak bisa diubah oleh pihak yang dapat mengubah database.
+
+```bash
+cd apps/api
+uv run python -m src.modules.audit.verify --export /path/aman/checkpoint-pertama.json
+# Pada pemeriksaan berikutnya, bandingkan checkpoint lama dan ekspor yang baru:
+uv run python -m src.modules.audit.verify --compare /path/aman/checkpoint-pertama.json --export /path/aman/checkpoint-berikutnya.json
+```
+
+Pilih nama file baru setiap kali; ekspor tidak menimpa file lama. Checkpoint mendeteksi perubahan atau hilangnya riwayat sampai baris yang dicatat, bukan penghapusan baris yang ditambahkan setelah checkpoint terbaru.
+
+## Periksa golden dan routing sebelum memakai hasilnya
+
+Label di `eval/fixtures/golden_v1` dibuat bersama PDF sintetisnya dan belum diperiksa secara independen. Periksa setiap label terhadap PDF tanpa melihat jawaban model. Jangan ubah `eval/ground_truth/v6.json` mengikuti keluaran model.
+
+`uv run --project apps/api python -m eval.run golden` memakai provider non-stub yang dikonfigurasi. `uv run --project apps/api python -m eval.run routing` membutuhkan endpoint olmOCR yang diizinkan serta `OLMOCR_MODEL` dan `OLMOCR_TYPED_MODEL` yang berbeda. Kedua perintah membuat panggilan model langsung; perbandingan golden dan routing baru belum dijalankan di GPU. Baca kegagalan dan ID batch yang cocok sebelum membaca metrik. Penggunaan GPU sewaan dan biayanya membutuhkan keputusan pemilik; jangan jalankan model berat di laptop ini. Lihat [audit-v6.md](audit-v6.md) dan `finetune/PANDUAN-FINETUNE.md`.
 
 ## Bersihkan `.mcp.json` (sekitar 2 menit)
 File ini menyalakan alat bantu Supabase, Linear, Sentry, Vercel dan PostHog, padahal proyek ini tidak memakainya lagi. Tiap alat mengunduh paket dari internet dan menerima kunci aksesmu. Hapus semua bagian selain `github`, lalu commit.

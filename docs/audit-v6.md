@@ -1,16 +1,18 @@
 # TradeFlow v6 audit
 
-Baseline `bb754a1` on main. The scope covers extraction, review, the simulator, evaluation and audit history. No production customs endpoint was tested.
+This audit started at `bb754a1`; the current implementation described here includes merged PRs [#5](https://github.com/muhammadghiffari/tradeflow-ai/pull/5), [#6](https://github.com/muhammadghiffari/tradeflow-ai/pull/6) and [#7](https://github.com/muhammadghiffari/tradeflow-ai/pull/7). The scope covers extraction, review, the simulator, evaluation and audit history. No real customs endpoint was tested.
+
+The golden PDFs are synthetic and their labels have not been independently verified. The new golden and routing evaluations have not been run live on a GPU; they are regression tools, not evidence of production accuracy.
 
 ## Wave 1
 
 The original amount cleaner could turn .50 into 50 before parsing. The parser now sees the full text. Leading decimal ambiguity requires correction. CV015 compares package families, CV016 checks packing list net against gross weight, and CV017 compares the currency evidence on each amount with the invoice currency. Specific unit conflicts block approval. A generic package label against a specific unit generates a warning. Weight and currency conflicts block approval. The tolerances and format checks in the rules file are application policy.
 
-A failed read stays open. Clearing an optional value reopens it. To confirm a null, the operator records either not applicable or an exception for an unverifiable value. Mandatory values still require a correction. The audit event carries the prior reason, decision, actor and batch version. A comparison with a missing operand can still show NOT_CHECKED. Compact review remains advisory.
+A failed read stays open. Clearing an optional value reopens it. To confirm a null, the operator records either not applicable or an exception for an unverifiable value. Mandatory values still require a correction. The audit event carries the prior reason, decision, actor and batch version. A comparison with a missing operand can still show NOT_CHECKED. Full review remains the default. An eligible batch may use the opt-in compact view described under Wave 3; explicit approval is still required.
 
 The worker keeps exception types instead of exception messages. New audit entries omit upload names and mask party names, identifiers and monetary amounts. Historical rows are immutable. Files, raw fields, review snapshots, operator emails and submissions remain sensitive. Restrict tenant access, storage and backup access, and only use synthetic data in the public demo. External providers receive document content.
 
-Golden fixtures are regression inputs. Audit event order coverage and database hash-chain verification answer different questions. Run `python -m src.modules.audit.verify` from the API environment. A valid chain alone cannot detect loss of its tail.
+Golden fixtures are regression inputs. Audit event order coverage and database hash-chain verification answer different questions. Run `python -m src.modules.audit.verify` from the API environment. A valid chain alone cannot detect loss of its tail or a fully rewritten chain; compare an independently protected checkpoint as described below.
 
 ## Outstanding limits
 

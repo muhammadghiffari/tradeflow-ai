@@ -1,103 +1,88 @@
 # TradeFlow
 
-TradeFlow reads the three papers of an import shipment, lets a person check every doubtful value, and sends the approved declaration to a **simulator** of the Indonesian customs system (CEISA 4.0). It has never been connected to the real one.
+TradeFlow reads a shipment's bill of lading, packing list and commercial invoice, checks their values against deterministic rules, and lets an operator review and approve a customs declaration. An approved declaration is sent to a **CEISA 4.0 simulator**. The project has never connected to the real customs system.
 
-**Try it:** [ai-tradeflow.vercel.app](https://ai-tradeflow.vercel.app). Fictional documents, recorded answers instead of a model, and data that disappears when nobody uses it for a while.
+[Try the public demo](https://ai-tradeflow.vercel.app) with fictional documents only. It uses recorded answers, not a live model; its data is temporary.
 
-## The problem
-
-A customs clerk types the same shipment from three documents into one declaration: the bill of lading, the packing list and the commercial invoice. The papers come from different companies and often disagree. One wrong container number or package count can stop the declaration. A language model reads such papers quickly, but it sometimes gives a wrong value with full confidence, and the papers are confidential.
-
-So here the model only proposes. Plain code checks each value, a person decides, and in private mode nothing leaves the computer.
-
-## The flow
+## How it works
 
 ```mermaid
 flowchart LR
-    A[Three documents] --> Q{Can the scan or<br>photo be read?}
-    Q -->|no: advice for<br>a new photo| A
-    Q -->|yes, or doubtful<br>with a warning| B[Model reads fields]
-    B --> C{Plain code<br>checks each value}
-    C -->|clear| D[Compare the<br>three documents]
-    C -->|doubtful, or read<br>from a picture| P
-    D --> P[A person corrects,<br>confirms and approves]
-    P -->|exactly the approved version| S[CEISA simulator]
-    S -->|rejected with a reason| P
-    S -->|accepted| E[Done]
+    A[Upload three documents] --> B[Extract fields]
+    B --> C[Check values and cross-document rules]
+    C --> D[Human review and versioned approval]
+    D --> E[Build payload from approved data]
+    E --> F[CEISA simulator]
+    F --> G[Show status or return to review]
+    D -.-> H[Append-only audit history]
+    E -.-> H
 ```
 
-TradeFlow records workflow events in a PostgreSQL-backed append-only audit log with SHA-256 hash chaining. It records the actor, time and state changes. New events mask importer and exporter identities and monetary values. One FastAPI program runs as `api` and `worker`, PostgreSQL holds the data, the jobs, the LangGraph state and the history, and Next.js is the interface.
+The FastAPI modular monolith runs as an API and a worker. PostgreSQL stores application data, the job queue, LangGraph checkpoints and an append-only SHA-256 hash-chained audit log. The Next.js interface and the simulator are separate processes. The model proposes values; code checks them, and a signed-in person must approve the exact version sent. An edit cancels the approval.
 
-### Who decides what
+## Quick start
 
-The flow is a fixed [LangGraph](apps/api/src/modules/extraction/graph.py) with three steps: `extract`, `check`, then a stop for the person, then `submit`. The model never chooses the next step.
-
-| Page | Goes to |
-|---|---|
-| PDF with real text | the model for typed pages; plain code compares each value with the printed text |
-| Good scan or photo | the base model; every value still goes to a person |
-| Doubtful picture: under 1000 pixels, dark, soft, faint, or a strong shadow | the same, with a warning beside the page |
-| Useless picture: under 600 pixels, very dark, or very blurred | nobody: the upload is refused and says how to take a better one |
-
-The limits are in [`quality.py`](apps/api/src/modules/intake/quality.py). They come from sample pages that were made worse step by step, not from real phone photos. Glare, folds and a cut-off edge are not measured.
-
-## What a person must approve
-
-- **Every declaration.** Nothing is sent before a signed-in person approves that exact version. Any change after the approval cancels it. What is sent is built from the approved data only, and its SHA-256 must still match.
-- **Every value read from a scan, a photo or handwriting**, even when the model sounds sure.
-- **Every value with a doubt.** Some examples: a container number that is not 4 letters and 7 digits, a package total in `SET` or `PCS`, a number like `1.234`, a date like `03/04/2026`, a value that is not printed on the page.
-- **Every conflict** between the three documents. A difference in package count, another importer or a wrong sum blocks approval until it is corrected.
-
-## Private mode
-
-With `EXTRACTION_PROVIDER=ollama` the documents are read by a model on this computer.
-
-- The program refuses to start when the database, Ollama or the simulator is at an outside address, and it refuses an Ollama model that runs in Ollama's cloud.
-- Inside the `api` and `worker` programs, a guard stops every connection and every name lookup to another computer, also from libraries and background threads.
-- **Proof:** [`test_private_mode.py`](apps/api/tests/extraction/test_private_mode.py) sends documents from upload to the final status with this guard on and records every address. Only this computer was contacted. The same file gives the worker a part that tries to leak, and shows that it is stopped.
-- **What the proof does not cover:** the test uses a small stand-in for Ollama, because Ollama is not installed on the development computer. No real local model has read a document in this project yet. The guard cannot see what the Ollama program itself does. The steps for a real run are in [`docs/HUMAN.md`](docs/HUMAN.md).
-
-## Evaluation
-
-The [model card](docs/model-card-olm-ocr-cipl-v2.md) describes the optional typed-page adapter. The [historical replay](eval/results/2026-12-25-2945713-saved.json) used development documents that informed checkpoint selection. It cannot establish current production accuracy.
-
-Run `uv run --project apps/api python -m eval.run golden` with a real configured provider for synthetic regression testing. The corpus README describes the optional audit event input. [Audit notes](docs/audit-v6.md) describe the review policy and limitations.
-
-## Limits
-
-- CEISA is a simulator. The payload reflects the local simulator contract.
-- Default header extraction sends a list of tariff codes and can collapse repeated codes. Enable `EXTRACT_LINE_ITEMS=true` for item review and reconciliation on FOB itemized invoices with packing-list SKUs. See [operating limits](docs/audit-v6.md).
-- The independent final benchmark is incomplete. The public demo replays recorded answers.
-- HS and port checks cover format. Set `BTKI_PATH` to enable an additional dated HS reference check. No official tariff catalogue ships with this repository.
-- CI starts `docker-compose.yml` and sends one set of documents through it. `compose.prod.yaml` was never started.
-- The public demo is one container that Vercel stops when nobody uses it, so it is not a place for real work.
-- The history shows that a row was changed or removed, but not that the newest rows were cut off, unless the last code was noted elsewhere.
-- The same papers uploaded twice make two declarations; the program does not notice.
-- A user cannot change a password, and an account cannot be blocked in the interface.
-
-## Try it on this computer
-
-You need Python 3.13 with [uv](https://docs.astral.sh/uv/), Node.js 22 with pnpm, and internet for the first start. No Docker and no API key.
+Install Python 3.13, [uv](https://docs.astral.sh/uv/), Node.js 22 and pnpm. The first start needs internet access to download dependencies; no Docker or API key is required.
 
 ```bash
 uv run --project apps/api python demo.py
 ```
 
-It starts everything with fictional data and recorded answers (no model), and prints the address and the sign-in. Upload the three PDFs from `eval/integration_fixtures/CIPL_HappyPath_CDP_01`, then the ones from `CIPL_Rejected_CDP_01`, which contain four mistakes on purpose. Ctrl+C stops it.
+The command starts a local demo with fictional data and recorded answers, then prints the address and sign-in. Try the PDFs in `eval/integration_fixtures/CIPL_HappyPath_CDP_01` or `CIPL_Rejected_CDP_01`. Press Ctrl+C to stop it. The demo is not a live-model evaluation.
 
-## Develop
+## Capabilities
+
+| Feature | Behavior and evidence |
+|---|---|
+| Extraction and checks | Configurable providers propose fields; code checks formats, evidence and cross-document consistency. Leading decimals such as `.50` and `.75 KG` are flagged for correction rather than silently changed. See [extraction tests](apps/api/tests/extraction/). |
+| Package, weight and currency checks | CV015–CV017 check package families, net versus gross weight, and amount currency evidence against the invoice currency. Rules live in [validation_rules.json](packages/db/validation_rules.json). |
+| Item reconciliation | `EXTRACT_LINE_ITEMS=true` enables the limited opt-in invoice and packing-list row workflow and CV018. It supports FOB itemized invoices and packing lists with SKUs; olmOCR keeps its header prompt and missing rows require manual entry. |
+| Versioned tariff reference | `BTKI_PATH` enables CV019 against a locally supplied, dated BTKI JSON reference. Without it, HS validation is format-only; no official tariff catalogue ships here. |
+| Audit and checkpoint | New history entries mask selected sensitive values. A separately stored checkpoint can detect removal or alteration of history through that checkpoint; it cannot protect rows added later. See [audit operations](docs/audit-v6.md). |
+| Compact review | Eligible digital batches offer an opt-in compact view. Full review is the default; either view requires explicit approval of the same version. |
+| Model routing | The optional `olm-ocr-cipl-v2` adapter can read text pages while the base olmOCR model reads image pages. A routing evaluation compares three policies on matched golden batches; no improvement is assumed. |
+
+These features have automated coverage in the repository; see the [audit notes](docs/audit-v6.md) for test scope and operating limits.
+
+## Configuration
+
+Settings come from `.env` and `apps/api/src/config.py`. For a normal API and worker deployment, configure the database and simulator as shown in [`.env.example`](.env.example), apply migrations, and use the same settings for both processes.
+
+| Setting | Purpose |
+|---|---|
+| `EXTRACTION_PROVIDER` | `stub` (recorded demo answers), `gemini`, `ollama` or `olmocr`. Real providers need their own configuration and may send document content to the provider. |
+| `OLMOCR_BASE_URL`, `OLMOCR_MODEL`, `OLMOCR_TYPED_MODEL` | Configure an authorized olmOCR endpoint, base model and optional typed-page adapter. An empty adapter setting uses the base model for all pages. |
+| `EXTRACT_LINE_ITEMS=true` | Enable item extraction and reconciliation; the default is header-only. |
+| `BTKI_PATH` | Path to an operator-supplied, versioned tariff reference; leave empty for format-only HS checks. |
+
+`compact_review` is configured in [`validation_rules.json`](packages/db/validation_rules.json); the operator chooses the compact view only when the batch is eligible. See [audit notes](docs/audit-v6.md) for eligibility and an example BTKI file.
+
+## Tests and evaluation
 
 ```bash
-cd apps/api && uv sync --extra dev
+cd apps/api
+uv sync --extra dev
 uv run pytest -q
 uv run ruff check --config pyproject.toml . ../../eval
 ```
 
-| Where | What |
-|---|---|
-| [`docs/PRD-v6.md`](docs/PRD-v6.md) | what is built, and what was cut |
-| [`docs/PROGRESS.md`](docs/PROGRESS.md) | each task with the command that proves it |
-| [`docs/DECISIONS.md`](docs/DECISIONS.md) | why it is built this way |
-| `apps/api/src/modules` | intake, extraction, validation, review, declaration, audit, auth |
+The API suite uses PostgreSQL; see [developer commands](AGENTS.md) for Docker or the local database helper. From the repository root, with a configured **non-stub** provider:
 
-The files that end in `v5.2` describe the hackathon version. Their numbers were targets, not measurements.
+```bash
+uv run --project apps/api python -m eval.run golden
+uv run --project apps/api python -m eval.run routing  # requires distinct olmOCR base and adapter models
+```
+
+Both commands make live provider calls. The routing run compares base-only, adapter-on-all-pages and current routing on the same successfully completed batches. Check failures and matched IDs before interpreting results. Page telemetry records requested model identifiers, which do not independently prove which server revision was served. Optional token prices estimate provider charges only when usage is available. See [golden corpus notes](eval/fixtures/golden_v1/README.md) and the [model card](docs/model-card-olm-ocr-cipl-v2.md).
+
+## Limits
+
+- CEISA behavior and payloads are simulator contracts, not verified real-system integration.
+- Golden documents are synthetic and their labels have not been independently verified. They are regression inputs, not evidence of production accuracy. Live GPU evaluation of the new golden and routing comparisons has not been run.
+- Item reconciliation covers a restricted document format. An HS reference checks a supplied code against a dated list; it does not classify goods.
+- Audit chain verification needs an independently protected checkpoint to detect loss through that checkpoint. Files, reviews, submissions and older audit entries can still contain sensitive data.
+- Photo-quality thresholds come from artificially degraded samples, not a study of real phone photos. Production Compose and recovery procedures have not been proven in deployment.
+- Duplicate document uploads are not deduplicated. The interface does not provide password changes or account blocking.
+- Ollama private mode restricts API and worker connections; its tests use a stand-in, and the guard cannot inspect what the separate Ollama process does. See [owner tasks](docs/HUMAN.md).
+
+See [audit notes](docs/audit-v6.md), [decisions](docs/DECISIONS.md), [progress](docs/PROGRESS.md) and [owner tasks](docs/HUMAN.md). Documents ending in `v5.2` are historical background; their targets are not measured results.

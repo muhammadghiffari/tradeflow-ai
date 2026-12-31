@@ -1,6 +1,17 @@
 # Progress v6
 
-Built on the branch `v6/end-to-end`, local only until 25 December 2026, then pull request [3](https://github.com/muhammadghiffari/tradeflow-ai/pull/3). A "not run" below was true when its task ended; the tables at the end are the state now. One block per task: status, the command that proves it, the result.
+Built on the branch `v6/end-to-end`, local only until 25 December 2026, then pull request [3](https://github.com/muhammadghiffari/tradeflow-ai/pull/3). The task blocks and final-check tables below are historical snapshots from December 2026, not the present state. A "not run" was true when its task ended. For the state after PRs #5–#7, see the update immediately below and [audit-v6.md](audit-v6.md).
+
+## Update after PRs #5–#7
+
+PRs [#5](https://github.com/muhammadghiffari/tradeflow-ai/pull/5), [#6](https://github.com/muhammadghiffari/tradeflow-ai/pull/6), and [#7](https://github.com/muhammadghiffari/tradeflow-ai/pull/7) are merged. Their backend, web, Compose and online-demo checks passed on the PRs. Those checks are not a live GPU evaluation or proof of a real CEISA integration.
+
+- Extraction preserves ambiguous leading decimals for human correction; CV015–CV017 check package families, net/gross weight and currency evidence. See `tests/extraction/test_checks.py` and `tests/validation/test_rules.py`.
+- Optional CV018 reconciles supported item rows; optional CV019 uses an operator-supplied, dated BTKI reference. The worker renews leases, and the simulator can persist state and rejects conflicting AJU reuse. See [audit notes](audit-v6.md) for limits and test paths in `apps/api/tests`.
+- Audit verification exports and compares independently stored checkpoints. Compact review is opt-in with versioned human approval; the full view is the default. The routing evaluator compares base, adapter and current policies on matched successful golden batches.
+- The golden labels are synthetic and have not been independently reviewed. Live GPU runs of the new golden and routing evaluations remain outstanding. The older final-model benchmark described below is a separate, unfinished task.
+
+The PR checks above are historical evidence for those PRs, not a claim that every later commit has passed CI. Documentation-only updates need their own checks.
 
 ## Setup: done
 - Clone, push address `PUSH-DIMATIKAN`, handover pack and 12 project skills: commit `b7269f8`.
