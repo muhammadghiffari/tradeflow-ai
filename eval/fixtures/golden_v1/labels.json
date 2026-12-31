@@ -455,7 +455,19 @@
           "total_packages": "100 CTNS",
           "net_weight": "900 KG",
           "gross_weight": "1000 KG"
-        }
+        },
+        "line_items": [
+          {
+            "sku": "A01",
+            "quantity": "40",
+            "unit": "SET"
+          },
+          {
+            "sku": "A02",
+            "quantity": "60",
+            "unit": "PCS"
+          }
+        ]
       },
       {
         "file": "eval/fixtures/golden_v1/batch-007-invoice.pdf",
@@ -477,7 +489,29 @@
           "hs_codes": [
             "84713000"
           ]
-        }
+        },
+        "line_items": [
+          {
+            "sku": "A01",
+            "quantity": "40",
+            "unit": "SET",
+            "description": "SAMPLE KIT",
+            "hs_code": "84713000",
+            "unit_price": "9",
+            "amount": "360",
+            "currency": "USD"
+          },
+          {
+            "sku": "A02",
+            "quantity": "60",
+            "unit": "PCS",
+            "description": "SAMPLE MODULE",
+            "hs_code": "84713000",
+            "unit_price": "9",
+            "amount": "540",
+            "currency": "USD"
+          }
+        ]
       }
     ],
     "expected_findings": []
@@ -524,7 +558,19 @@
           "total_packages": "100 CTNS",
           "net_weight": "900 KG",
           "gross_weight": "1000 KG"
-        }
+        },
+        "line_items": [
+          {
+            "sku": "A01",
+            "quantity": "40",
+            "unit": "SET"
+          },
+          {
+            "sku": "A02",
+            "quantity": "60",
+            "unit": "PCS"
+          }
+        ]
       },
       {
         "file": "eval/fixtures/golden_v1/batch-008-invoice.pdf",
@@ -546,7 +592,29 @@
           "hs_codes": [
             "84713000"
           ]
-        }
+        },
+        "line_items": [
+          {
+            "sku": "A01",
+            "quantity": "40",
+            "unit": "SET",
+            "description": "SAMPLE KIT",
+            "hs_code": "84713000",
+            "unit_price": "9",
+            "amount": "360",
+            "currency": "USD"
+          },
+          {
+            "sku": "A02",
+            "quantity": "60",
+            "unit": "PCS",
+            "description": "SAMPLE MODULE",
+            "hs_code": "84713000",
+            "unit_price": "9",
+            "amount": "540",
+            "currency": "USD"
+          }
+        ]
       }
     ],
     "expected_findings": []

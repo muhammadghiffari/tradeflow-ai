@@ -51,7 +51,8 @@ export interface Field {
   document_id: string;
   doc_type: DocType;
   key: string;
-  value: string | string[] | null;
+  value: string | string[] | Record<string, string>[] | null;
+  origins?: number[] | null;
   page: number | null;
   status: "ok" | "needs_check" | "confirmed" | "edited";
   message: string | null;
@@ -68,7 +69,8 @@ export const FIELD_STATUS = {
 };
 
 export function shownValue(value: Field["value"]): string {
-  return Array.isArray(value) ? value.join(", ") : (value ?? "");
+  if (!Array.isArray(value)) return value ?? "";
+  return typeof value[0] === "object" ? JSON.stringify(value) : value.join(", ");
 }
 
 export interface Validation {

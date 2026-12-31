@@ -37,28 +37,36 @@ export function FieldEditor({
       onFocus={() => onLook(field)}
       className={`field grid gap-x-3 gap-y-1.5 ${narrow ? "" : "sm:grid-cols-[9.5rem_minmax(0,1fr)]"}`}
     >
-      <label htmlFor={field.id} className="pt-1.5 text-sm font-semibold leading-tight">
-        {fieldName(field.key)}
-        <span className="sr-only">, {paper}</span>
-      </label>
+      {field.key === "line_items" ? (
+        <p className="font-semibold">Line items · {paper}</p>
+      ) : (
+        <label htmlFor={field.id} className="pt-1.5 text-sm font-semibold leading-tight">
+          {fieldName(field.key)}
+          <span className="sr-only">, {paper}</span>
+        </label>
+      )}
       <div className="min-w-0 space-y-1.5">
-        <textarea
-          id={field.id}
-          rows={1}
-          value={draft ?? shownValue(field.value)}
-          placeholder={canEdit ? "No value" : undefined}
-          readOnly={!canEdit}
-          aria-describedby={about}
-          aria-invalid={error ? true : undefined}
-          onChange={(event) => onDraft(field, event.target.value.replaceAll("\n", " "))}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault(); // one line of text: Enter saves, as in a normal input
-              event.currentTarget.form?.requestSubmit();
-            }
-          }}
-          className="input resize-none placeholder:text-ink-soft leading-snug [field-sizing:content]"
-        />
+        {field.key === "line_items" ? (
+          <ItemRows field={field} draft={draft} canEdit={canEdit} onDraft={onDraft} />
+        ) : (
+          <textarea
+            id={field.id}
+            rows={1}
+            value={draft ?? shownValue(field.value)}
+            placeholder={canEdit ? "No value" : undefined}
+            readOnly={!canEdit}
+            aria-describedby={about}
+            aria-invalid={error ? true : undefined}
+            onChange={(event) => onDraft(field, event.target.value.replaceAll("\n", " "))}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault(); // one line of text: Enter saves, as in a normal input
+                event.currentTarget.form?.requestSubmit();
+              }
+            }}
+            className="input resize-none placeholder:text-ink-soft leading-snug [field-sizing:content]"
+          />
+        )}
         {error && (
           <p role="alert" className="text-sm font-medium text-bad">
             {error}
@@ -79,8 +87,11 @@ export function FieldEditor({
           {problems.map((problem) => (
             <p key={problem}>{problem}</p>
           ))}
+          {field.key !== "line_items" && field.origins && field.origins.length > 1 && (
+            <p>Original source pages in reading order {field.origins.join(", ")}</p>
+          )}
           {field.note && <p>Also printed there: {field.note}</p>}
-          {open && field.raw !== null && (
+          {open && field.raw !== null && field.key !== "line_items" && (
             <p className="break-words text-ink-soft">
               The model answered:{" "}
               {typeof field.raw === "string" ? field.raw : JSON.stringify(field.raw)}
@@ -122,5 +133,71 @@ export function FieldEditor({
         )}
       </div>
     </form>
+  );
+}
+
+function ItemRows({
+  field,
+  draft,
+  canEdit,
+  onDraft,
+}: { field: Field; draft?: string; canEdit: boolean; onDraft: Editing["onDraft"] }) {
+  const columns = ["sku", "quantity", "unit"];
+  if (field.doc_type === "invoice")
+    columns.push("description", "hs_code", "unit_price", "amount", "currency");
+  const original = Array.isArray(field.raw)
+    ? field.raw
+        .filter((r) => r && typeof r === "object")
+        .map((row) =>
+          Object.fromEntries(
+            columns.map((key) => [key, typeof row[key] === "string" ? row[key] : ""]),
+          ),
+        )
+    : [];
+  const rows: Record<string, string>[] =
+    draft !== undefined
+      ? JSON.parse(draft)
+      : ((field.value ?? original) as Record<string, string>[]);
+  const save = (next: typeof rows) => onDraft(field, JSON.stringify(next));
+  return (
+    <div id={field.id} tabIndex={-1} className="space-y-3">
+      {field.origins?.length ? (
+        <p>Original rows came from pages {field.origins.join(", ")}</p>
+      ) : null}
+      {rows.map((row, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: Controlled inputs follow the printed row position, including duplicate SKUs.
+        <fieldset key={index} className="grid gap-2 border border-line p-2 sm:grid-cols-2">
+          <legend>Item {index + 1}</legend>
+          {columns.map((key) => (
+            <label key={key}>
+              {fieldName(key)}
+              <input
+                className="input"
+                value={row[key] ?? ""}
+                readOnly={!canEdit}
+                required
+                onChange={(event) =>
+                  save(rows.map((r, i) => (i === index ? { ...r, [key]: event.target.value } : r)))
+                }
+              />
+            </label>
+          ))}
+          {canEdit && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => save(rows.filter((_, i) => i !== index))}
+            >
+              Remove item {index + 1}
+            </button>
+          )}
+        </fieldset>
+      ))}
+      {canEdit && (
+        <button className="btn" type="button" onClick={() => save([...rows, {}])}>
+          Add item
+        </button>
+      )}
+    </div>
   );
 }

@@ -6,8 +6,7 @@ import httpx
 
 from ....config import settings
 from ..pages import Page
-from ..schema import prompt
-from .base import MAX_TOKENS, ModelProvider
+from .base import MAX_TOKENS, ModelProvider, page_prompt
 
 
 class Olmocr(ModelProvider):
@@ -15,6 +14,7 @@ class Olmocr(ModelProvider):
         model = settings.OLMOCR_MODEL
         if page.kind == "text" and settings.OLMOCR_TYPED_MODEL:  # v2 is better on typed pages only (D10)
             model = settings.OLMOCR_TYPED_MODEL
+        self.model = model
         picture = "data:image/jpeg;base64," + base64.b64encode(page.image).decode()
         response = await client.post(settings.OLMOCR_BASE_URL.rstrip("/") + "/chat/completions", json={
             "model": model,
@@ -23,8 +23,8 @@ class Olmocr(ModelProvider):
             # exactly the prompt of the training, picture first: nothing may be added here
             "messages": [{"role": "user", "content": [
                 {"type": "image_url", "image_url": {"url": picture}},
-                {"type": "text", "text": prompt(self.doc_type)},
+                {"type": "text", "text": page_prompt(self.doc_type)},
             ]}],
         })
         response.raise_for_status()
-        return response.json()["choices"][0]["message"]["content"]
+        return self.answer(response)["choices"][0]["message"]["content"]

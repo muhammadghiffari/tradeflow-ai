@@ -35,6 +35,8 @@ class Settings(BaseSettings):
 
     PUBLIC_DEMO: bool = False  # anybody may start, each visitor in a company of their own; only with the stub provider
     EXTRACTION_PROVIDER: Literal["stub", "gemini", "ollama", "olmocr"] = "stub"  # ollama = private mode
+    EXTRACT_LINE_ITEMS: bool = False
+    BTKI_PATH: str = ""
     EXTRACTION_TIMEOUT: float = 300  # seconds for one page; a small model on a laptop is slow
     GEMINI_API_KEY: SecretStr | None = None
     GEMINI_MODEL: str = "gemini-3.8-flash"

@@ -186,9 +186,15 @@ def test_a_new_approval_just_before_the_lock_does_not_send_the_old_one(case, sim
 
 
 def test_the_simulator_keeps_the_first_declaration_of_a_number(simulator):
-    first, second = (httpx.post(simulator.url + "/openapi/document", trust_env=False, json={
-        "ajuNumber": "050100261200000001", "nomorBl": number}).json() for number in ("A", "B"))
-    assert first["submissionId"] == second["submissionId"]
+    from src.modules.declaration.payload import build
+
+    from .test_payload import AJU, data
+
+    body = build(data(), AJU)
+    first, second, conflict = (httpx.post(simulator.url + "/openapi/document", trust_env=False,
+                                          json=body | {"nomorBl": number}) for number in ("A", "A", "B"))
+    assert first.json()["submissionId"] == second.json()["submissionId"]
+    assert conflict.status_code == 409
     assert [record["nomorBl"] for record in simulator._submissions.values()] == ["A"]
 
 

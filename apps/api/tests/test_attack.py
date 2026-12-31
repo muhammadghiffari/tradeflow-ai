@@ -225,13 +225,19 @@ def test_broke_the_number_of_a_stranger_counts_as_ours(case, simulator, monkeypa
     """The number is random and only unique in our own database; another installation can have used it."""
     monkeypatch.setattr(service.secrets, "randbelow", lambda _: 7)
     aju = f"050100{service.datetime.now(service.UTC):%y%m}00000007"
-    httpx.post(simulator.url + "/openapi/document", trust_env=False, json={"ajuNumber": aju, "nomorBl": "OF-A-STRANGER"})
+    from src.modules.declaration.payload import build
+
+    from .declaration.test_payload import data
+
+    other = build(data(), aju) | {"nomorBl": "OF-A-STRANGER"}
+    assert httpx.post(simulator.url + "/openapi/document", trust_env=False, json=other).status_code == 200
     c = case()
     c.approve()
     drain()
     [record] = simulator._submissions.values()
     assert c.now[1] == "uncertain", f"we show {c.now[1]}, customs holds B/L {record['nomorBl']}"
-    assert "OF-A-STRANGER" in submissions()[0].reason
+    assert record["nomorBl"] == "OF-A-STRANGER"
+    assert "AJU" in submissions()[0].reason and "OF-A-STRANGER" not in submissions()[0].reason
 
 
 def test_broke_one_odd_history_row_stops_every_approval(case):

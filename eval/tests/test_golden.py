@@ -99,3 +99,15 @@ def test_numeric_scoring_keeps_package_units_and_decimal_scale():
     assert not score.golden_match("total_packages", "100 CTNS", "100 PLTS")
     assert not score.golden_match("gross_weight", "1250 KG", "1.250")
     assert score.golden_match("gross_weight", "1000 KG", "1000.00")
+
+
+def test_line_f1_counts_duplicates_once_per_row():
+    item = {"sku": "A", "quantity": "1"}
+    assert score.line_item_f1([item, item], [item]) == pytest.approx(2 / 3)
+    assert score.line_item_f1([], []) is None
+
+
+def test_manifest_covers_per_item_labels():
+    rows = [row for batch in run.golden_set() if "multipage" in batch["tags"]
+            for row in batch["documents"] if row["doc_type"] == "invoice"]
+    assert all(len(row["line_items"]) == 2 for row in rows)

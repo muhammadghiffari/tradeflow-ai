@@ -14,4 +14,18 @@ Golden fixtures are regression inputs. Audit event order coverage and database h
 
 ## Outstanding limits
 
-Tariff format does not prove classification. Invoice rows, mixed units and subtotals need reconciliation before any real filing workflow. Simulator acceptance establishes only the local test scenario. The [DJBC portal](https://openapi.beacukai.go.id/portal/) is the reference for future contract verification.
+Tariff format does not prove classification. The opt-in row workflow supports a limited invoice format and needs validation with real layouts. Simulator acceptance establishes only the local test scenario. The [DJBC portal](https://openapi.beacukai.go.id/portal/) is the reference for future contract verification.
+
+## Wave 2
+
+Apply the database migrations before starting the API and worker. Keep their settings identical.
+
+- Set `EXTRACT_LINE_ITEMS=true` for invoices with a detailed FOB breakdown and packing lists with SKUs. This extends the Gemini and Ollama prompt and schema. olmOCR retains its trained header prompt and requires manual entry of missing rows. Review the original row page numbers, correct the rows, then approve the new snapshot. CV018 requires exact quantity and unit totals by SKU, matching HS codes, invoice currency, quantity times price and an exact sum to FOB. There is no implicit conversion, rounding allowance, discount or tax allocation. Incompatible documents need escalation outside this workflow. Header mode remains the default for the recorded demo.
+- Mount a read-only JSON file for both services and set `BTKI_PATH` to its path. CV019 uses the calendar date in Jakarta at validation time. Supply the entire list for each edition with inclusive dates. A missing or overlapping current edition blocks approval when configured. Without a file the application checks the format only. Obtain an approved edition and verify it against [JDIH](https://jdih.kemenkeu.go.id/dok/pmk-50-tahun-2026). The example below is artificial and unsuitable for real declarations.
+- Each OCR log entry contains page kind, model, elapsed seconds, attempts, result and available token counts. Missing usage stays unknown. For a service outage, check the preceding pages and all unread pages. A partial document requires human review. The worker renews active job leases. External calls still require idempotency.
+- The Compose simulator uses a private named volume. A standalone single-process simulator can use `SIMULATOR_STATE_PATH` on a private writable volume. It retains payloads, so use synthetic data only. Reusing an AJU with different data returns HTTP 409. The status and scenario endpoints remain simulations.
+- Run `python -m src.modules.audit.verify --export /path/new.json` in the API environment. Store the exported head outside database administrator control. Later run `python -m src.modules.audit.verify --compare /path/trusted.json --export /path/next.json`. An existing export is never overwritten. Truncation after the latest trusted head can still go undetected.
+
+```json
+[{"version":"synthetic","start":"2026-01-01","end":"2026-12-31","codes":["12345678"]}]
+```

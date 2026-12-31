@@ -11,6 +11,7 @@ from datetime import date
 from functools import lru_cache
 from typing import Any
 
+from .items import clean_items
 from .numbers import NUMBER, parse_number
 from .pages import Page, Word
 from .reasons import REASONS
@@ -113,6 +114,14 @@ def check_extraction(doc_type: str, answers: dict[str, FieldValue], pages: list[
     """Check what a provider gave. Why it gave nothing, or what it doubts, says more than our `missing` or no reason."""
     checked = check_document(doc_type, {key: field.value for key, field in answers.items()}, pages,
                              {key: field.page for key, field in answers.items()})
+    if "line_items" in answers:
+        raw = answers["line_items"]
+        try:
+            rows = clean_items(doc_type, raw.value)
+            checked["line_items"] = replace(raw, value=rows, reason=raw.reason or "items", source="image"
+                                            if any(p.kind == "image" for p in pages) else "text_layer")
+        except ValueError:
+            checked["line_items"] = replace(raw, value=None, reason=raw.reason or "invalid_items")
     return {key: replace(field, reason=answers[key].reason)
             if key in answers and answers[key].reason and field.reason in (None, "missing") else field
             for key, field in checked.items()}

@@ -68,7 +68,7 @@ function workOf({ fields, validation }: Loaded) {
 
   const blockers = [
     ...conflicts.map(({ finding, members }) => ({
-      id: finding.rule_id + finding.fields[0].key,
+      id: finding.rule_id + finding.message,
       target: members[0].id,
       text: `Conflict: ${fieldName(finding.fields[0].key)}`,
     })),
@@ -103,8 +103,11 @@ function Conflict({
       <FieldEditor field={field} problems={problems.get(field.id)} narrow editing={editing} />
     ) : (
       <p className="text-sm">
-        {fieldName(field.key)}: <strong>{shownValue(field.value)}</strong>. Its input is in the
-        conflict above.
+        {fieldName(field.key)}:{" "}
+        <strong>
+          {field.key === "line_items" ? "See the item list" : shownValue(field.value)}
+        </strong>
+        . Its input is in the conflict above.
       </p>
     );
 
@@ -337,7 +340,7 @@ export default function ReviewPage() {
               <ul className="space-y-4">
                 {conflicts.map((conflict) => (
                   <Conflict
-                    key={conflict.finding.rule_id + conflict.finding.fields[0].key}
+                    key={conflict.finding.rule_id + conflict.finding.message}
                     {...conflict}
                     problems={problems}
                     editing={editing}

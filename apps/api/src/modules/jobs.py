@@ -68,6 +68,17 @@ def claim(session: Session, worker_id: str, lease_seconds: int = 300) -> Job | N
     return job
 
 
+def renew(session: Session, job_id: uuid.UUID, worker_id: str, attempt: int, lease_seconds: int = 300) -> None:
+    """Renew only the still-live claim with this worker and attempt number."""
+    result = session.execute(
+        update(Job).where(Job.id == job_id, Job.status == "running", Job.locked_by == worker_id,
+                          Job.attempts == attempt, Job.locked_until > func.now())
+        .values(locked_until=func.now() + timedelta(seconds=lease_seconds), updated_at=func.now())
+    )
+    if result.rowcount != 1:
+        raise LeaseLost(f"job {job_id} lease expired or was taken")
+
+
 def finish(session: Session, job_id: uuid.UUID) -> None:
     """Mark the job done. In one transaction with the job's own changes, a lost lease undoes those too."""
     _close(_held(session, job_id), "done")

@@ -375,3 +375,54 @@ def _container_check_digit(number: str) -> int | None:
     total = sum(values[char] * (2 ** index) for index, char in enumerate(number[:10]))
     remainder = total % 11
     return 0 if remainder == 10 else remainder
+
+
+def item_findings(rule: dict, batch: BatchData) -> Iterator[Finding]:
+    from decimal import localcontext
+
+    invoice, packing = [FieldRef(kind, "line_items") for kind in ("invoice", "packing_list")]
+    rows, packed = _value(batch, invoice), _value(batch, packing)
+    fob, currency, codes = [FieldRef("invoice", key) for key in ("fob_value", "currency", "hs_codes")]
+    if not rows or not packed:
+        yield _finding(rule, [invoice if not rows else packing], "Complete both item lists.")
+        return
+    with localcontext() as context:
+        context.prec = 42
+        if any(Decimal(r["quantity"]) * Decimal(r["unit_price"]) != Decimal(r["amount"]) for r in rows):
+            yield _finding(rule, [invoice], "Each quantity times its unit price must equal its amount.")
+        if sum(Decimal(r["amount"]) for r in rows) != _number(batch, fob):
+            yield _finding(rule, [invoice, fob], "Item amounts must sum to the invoice FOB value.")
+        if any(r["currency"] != _value(batch, currency) for r in rows):
+            yield _finding(rule, [invoice, currency], "Check the currency of every item.")
+        if {r["hs_code"] for r in rows} != {re.sub(r"\D", "", code) for code in _value(batch, codes) or []}:
+            yield _finding(rule, [invoice, codes], "Check the tariff codes against the invoice items.")
+
+        def totals(items):
+            result = {}
+            for row in items:
+                key = (row["sku"], row["unit"])
+                result[key] = result.get(key, 0) + Decimal(row["quantity"])
+            return result
+        if totals(rows) != totals(packed):
+            yield _finding(rule, [invoice, packing], "Match quantities by SKU and unit across both documents.")
+
+
+def tariff_findings(rule: dict, batch: BatchData, path) -> Iterator[Finding]:
+    import json
+    from datetime import date, datetime
+    from zoneinfo import ZoneInfo
+
+    ref = FieldRef("invoice", "hs_codes")
+    today = datetime.now(ZoneInfo("Asia/Jakarta")).date()
+    try:
+        versions = json.loads(path.read_text(encoding="utf-8"))
+        [active] = [v for v in versions if date.fromisoformat(v["start"]) <= today <= date.fromisoformat(v["end"])]
+        codes = active["codes"]
+        if not active["version"] or not isinstance(codes, list) or not codes or not all(
+                isinstance(c, str) and re.fullmatch("[0-9]{8}", c) for c in codes):
+            raise ValueError
+    except (OSError, ValueError, TypeError, KeyError):
+        yield _finding(rule, [ref], "No unique valid BTKI edition for today. Check the reference file.")
+        return
+    if any(re.sub(r"\D", "", code) not in codes for code in _value(batch, ref) or []):
+        yield _finding(rule, [ref], f"Code absent from BTKI edition {active['version']}.")

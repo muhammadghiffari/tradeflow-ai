@@ -20,7 +20,8 @@ class FieldOut(BaseModel):
     document_id: uuid.UUID
     doc_type: str
     key: str
-    value: str | list[str] | None
+    value: str | list[str] | list[dict[str, str]] | None
+    origins: list[int] | None
     page: int | None
     status: str
     reason: str | None

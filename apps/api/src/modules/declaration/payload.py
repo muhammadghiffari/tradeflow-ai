@@ -49,6 +49,13 @@ def build(data: dict[str, dict[str, Any]], aju: str) -> dict[str, Any]:
         ],
         "barang": [{"seriBarang": number, "posTarif": _bare(code)} for number, code in enumerate(fields.hs_codes, 1)],
     }
+    if items := data["invoice"].get("line_items"):
+        payload["barang"] = [
+            {"seriBarang": index, "posTarif": item["hs_code"], "uraian": item["description"], "sku": item["sku"],
+             "jumlahSatuan": _number("quantity", Decimal(item["quantity"])), "kodeSatuan": item["unit"],
+             "hargaSatuan": _number("unit price", Decimal(item["unit_price"])),
+             "nilaiBarang": _number("amount", Decimal(item["amount"]))}
+            for index, item in enumerate(items, 1)]
     return {key: value for key, value in payload.items() if value is not None}
 
 

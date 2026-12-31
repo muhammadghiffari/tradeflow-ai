@@ -66,7 +66,7 @@ def of_action(session: Session, batch_id: uuid.UUID, action: str) -> list[AuditL
 
 
 def field_value(key: str, value: Any) -> Any:
-    if value is not None and (key.startswith(("importer_", "exporter_")) or key.endswith("_value")):
+    if value is not None and (key == "line_items" or key.startswith(("importer_", "exporter_")) or key.endswith("_value")):
         return "[redacted]"
     return value
 

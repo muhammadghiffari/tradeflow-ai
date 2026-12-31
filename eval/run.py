@@ -23,7 +23,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://nobody@127.0.0.1:9/none")  # required, never used here
 
-from eval.score import KEYS, golden_match, golden_metrics, judge, report, rules
+from eval.score import KEYS, golden_match, golden_metrics, judge, line_item_f1, report, rules
 
 from src import private_mode
 from src.config import REPO, settings
@@ -151,11 +151,12 @@ async def _ask(rows: list[dict]) -> list[dict]:
         path = REPO / row["file"]
         started = time.perf_counter()
         pages, sha256 = read_pages(path), hashlib.sha256(path.read_bytes()).hexdigest()
-        fields = (await provider_for(row["doc_type"], sha256).extract(pages)).fields
+        result = await provider_for(row["doc_type"], sha256).extract(pages)
+        fields = result.fields
         checked = check_extraction(row["doc_type"], fields, pages)
         answers.append({
             "file": row["file"], "sha256": sha256, "doc_type": row["doc_type"], "pages": [page.kind for page in pages],
-            "seconds": round(time.perf_counter() - started, 4),
+            "seconds": round(time.perf_counter() - started, 4), "page_metrics": result.metrics,
             "answer": {key: storable(field.value) for key, field in fields.items()},
             "provider_reasons": {key: field.reason for key, field in fields.items() if field.reason},
             "flagged": {key: field.reason for key, field in checked.items() if field.reason},
@@ -192,6 +193,14 @@ def golden(events: list[dict] | None = None) -> dict:
                 correct = golden_match(key, row["answer"][key], field["value"])
                 has_error |= not correct
                 fields.append({"key": key, "correct": correct, "flagged": bool(field["reason"])})
+            if "line_items" in answer["checked"]:
+                ref = FieldRef(row["doc_type"], "line_items")
+                items = answer["checked"]["line_items"]
+                values[ref] = items["value"]
+                if items["reason"]:
+                    open_fields.append(ref)
+                if "line_items" in row:
+                    answer["line_item_f1"] = line_item_f1(row["line_items"], items["value"] or [])
         data = BatchData(values, open_fields, documents, evidence)
         findings = validate(data)
         ready = readiness(findings, data)
@@ -203,7 +212,9 @@ def golden(events: list[dict] | None = None) -> dict:
         durations.append(sum(answer["seconds"] for answer in answers))
         results.append({"id": batch["id"], "answers": answers, "expected_findings": sorted(expected),
                         "actual_findings": sorted(actual), "compact": ready.compact_review})
-    return {"group": "golden", "labels_verified": False, "provider": settings.EXTRACTION_PROVIDER, "model": model,
+    item_scores = [a["line_item_f1"] for batch in results for a in batch["answers"] if "line_item_f1" in a]
+    return {"line_item_f1": sum(item_scores) / len(item_scores) if item_scores else None,
+            "group": "golden", "labels_verified": False, "provider": settings.EXTRACTION_PROVIDER, "model": model,
             "scores": golden_metrics(fields=fields, validation=validation, compact=compact,
                                      batches=batch_results, seconds=durations, events=events), "batches": results}
 
