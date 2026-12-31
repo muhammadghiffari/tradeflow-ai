@@ -44,7 +44,8 @@ def test_approval_stores_the_whole_approved_data_with_its_hash_and_queues_the_su
         [row] = session.scalars(select(AuditLog))
         assert (row.action, row.actor, row.user_id, row.before, row.after) == (
             "review.approved", c.user.email, c.user.id, {"status": "needs_review", "version": 1},
-            {"status": "approved", "version": 1, "review_id": str(review.id), "data_sha256": review.data_sha256})
+            {"status": "approved", "version": 1, "review_id": str(review.id), "view": "full",
+             "data_sha256": review.data_sha256})
 
 
 def test_a_batch_without_an_approval_says_so(case):

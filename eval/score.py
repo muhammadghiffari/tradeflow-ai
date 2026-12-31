@@ -121,3 +121,17 @@ def line_item_f1(expected: list[dict], actual: list[dict]) -> float | None:
         return Counter(tuple(sorted(row.items())) for row in rows)
     matches = (counts(expected) & counts(actual)).total()
     return 2 * matches / (len(expected) + len(actual)) if expected or actual else None
+
+
+def routing_cost(page_metrics: list[dict], input_price: float | None, output_price: float | None) -> float | None:
+    """USD for a document only when every page reports both token counts and both prices exist."""
+    import math
+
+    prices = (input_price, output_price)
+    if any(isinstance(p, bool) or not isinstance(p, (int, float)) or not math.isfinite(p) or p < 0 for p in prices):
+        return None
+    if not page_metrics or any(type(page.get(key)) is not int or page[key] < 0
+                               for page in page_metrics for key in ("input_tokens", "output_tokens")):
+        return None
+    return sum(page["input_tokens"] * input_price + page["output_tokens"] * output_price
+               for page in page_metrics) / 1_000_000

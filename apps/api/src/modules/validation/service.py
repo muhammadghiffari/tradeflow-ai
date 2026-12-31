@@ -57,7 +57,7 @@ def batch_data(rows: Iterable[tuple[intake.Document, extraction.Field]]) -> Batc
                      or (fields[ref].value is None and not extraction.may_be_empty(ref.doc_type, ref.key))],
         documents=documents,
         evidence={FieldRef(document.doc_type, field.key):
-                  FieldEvidence(source=field.source, page=field.page, reason=field.reason, note=field.note)
+                  FieldEvidence(source=field.source, page=field.page, reason=field.reason, note=field.note, status=field.status)
                   for document, field in pairs})
 
 

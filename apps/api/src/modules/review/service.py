@@ -128,7 +128,7 @@ def confirm(batch_id: uuid.UUID, field_id: uuid.UUID, version: int, user: Curren
     return batch
 
 
-def approve(batch_id: uuid.UUID, version: int, user: CurrentUser) -> Review:
+def approve(batch_id: uuid.UUID, version: int, user: CurrentUser, view: str = "full") -> Review:
     """Store what is in the database now as the approved data, and queue its submission."""
     with session_scope() as session:
         batch = locked(session, batch_id, version, user)
@@ -136,7 +136,10 @@ def approve(batch_id: uuid.UUID, version: int, user: CurrentUser) -> Review:
             raise Conflict(_CLOSED.get(batch.status) or (
                 "This version is already approved." if batch.status == "approved"
                 else "This version was already submitted. Correct it first, then approve the new version."))
-        _check_ready(validation.readiness_of(session, batch))
+        readiness = validation.readiness_of(session, batch)
+        _check_ready(readiness)
+        if view == "compact" and not readiness.compact_review:
+            raise Refused("This version needs full review. Reload the page.")
 
         data: dict[str, dict[str, Any]] = {}
         for document, field in extraction.fields_of(session, batch):
@@ -152,7 +155,7 @@ def approve(batch_id: uuid.UUID, version: int, user: CurrentUser) -> Review:
             session, action="review.approved", actor=user.email, company_id=batch.company_id, batch_id=batch.id,
             user_id=user.id, before=before,
             after={"status": "approved", "version": batch.version, "review_id": str(review.id),
-                   "data_sha256": review.data_sha256})
+                   "data_sha256": review.data_sha256, "view": view})
         return review
 
 

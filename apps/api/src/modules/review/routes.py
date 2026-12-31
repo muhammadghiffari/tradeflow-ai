@@ -19,6 +19,10 @@ class Seen(BaseModel):
     version: int = Field(ge=1, lt=2**31, description="the version of the batch that the person had on screen")
 
 
+class Approval(Seen):
+    view: Literal["full", "compact"] = "full"
+
+
 class Confirmation(Seen):
     decision: Literal["not_applicable", "operator_exception"] | None = None
 
@@ -56,9 +60,9 @@ def confirm_field(batch_id: uuid.UUID, field_id: uuid.UUID, body: Confirmation, 
 
 
 @router.post("/{batch_id}/approve")
-def approve(batch_id: uuid.UUID, body: Seen, user: SignedIn) -> ReviewOut:
+def approve(batch_id: uuid.UUID, body: Approval, user: SignedIn) -> ReviewOut:
     with service.http_errors():
-        return _shown(service.approve(batch_id, body.version, user), user.email)
+        return _shown(service.approve(batch_id, body.version, user, body.view), user.email)
 
 
 @router.get("/{batch_id}/review")

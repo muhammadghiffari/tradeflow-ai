@@ -285,3 +285,15 @@ def test_missing_all_page_metadata_fails_closed_through_the_api(make_user, sign_
     assert (body["status"], body["open_fields"], body["findings"]) == ("ready", [], [])
     assert body["compact_review"] is False
     assert any(word in reason_text(body) for word in ("metadata", "page"))
+
+
+def test_compact_approval_checks_eligibility_and_records_view(make_user, sign_in):
+    client, url = stored(make_user, sign_in)
+    base = url.removesuffix("/validation")
+    payload = {"version": 1, "view": "compact"}
+    assert client.post(base + "/approve", json=payload).status_code == 200
+    assert client.get(base + "/history").json()[0]["after"]["view"] == "compact"
+    client, url = stored(make_user, sign_in, packing_list__gross_weight="16251.0")
+    base = url.removesuffix("/validation")
+    assert client.post(base + "/approve", json=payload).status_code == 422
+    assert client.post(base + "/approve", json={"version": 1}).status_code == 200

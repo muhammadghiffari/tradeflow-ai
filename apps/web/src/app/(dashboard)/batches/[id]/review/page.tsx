@@ -17,6 +17,7 @@ import {
   type Validation,
   api,
   batchName,
+  canCompact,
   count,
   errorText,
   fieldName,
@@ -154,6 +155,7 @@ function Conflict({
 export default function ReviewPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const [compactVersion, setCompactVersion] = useState<number | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [place, setPlace] = useState<Place>({ docType: "bill_of_lading", page: 1 });
@@ -179,6 +181,7 @@ export default function ReviewPage() {
       api<Submission | null>(`${url}/submission`),
     ]);
     const now = { batch, fields, validation, review, submission };
+    setCompactVersion(null);
     version.current = batch.version;
     setLoaded(now);
     return now;
@@ -261,6 +264,13 @@ export default function ReviewPage() {
       })),
   ];
 
+  const eligible =
+    !error &&
+    canCompact(batch.status, validation, steps.length) &&
+    fields.length > 0 &&
+    fields.every((field) => field.status === "ok" && field.value !== null && field.page);
+  const compact = eligible && compactVersion === batch.version;
+
   const editing: Editing = {
     drafts,
     refused,
@@ -299,7 +309,10 @@ export default function ReviewPage() {
 
   const approve = () =>
     act(APPROVE, async () => {
-      await api(`${url}/approve`, "POST", { version: batch.version });
+      await api(`${url}/approve`, "POST", {
+        version: batch.version,
+        view: compact ? "compact" : "full",
+      });
       router.push(url);
     });
 
@@ -325,6 +338,22 @@ export default function ReviewPage() {
           aria-label="Fields"
           className="relative min-w-0 space-y-8 px-2 py-4 lg:overflow-y-auto lg:px-4"
         >
+          {eligible && (
+            <div className="sheet px-4 py-3">
+              <button
+                type="button"
+                className="btn"
+                aria-pressed={compact}
+                onClick={() => setCompactVersion(compact ? null : batch.version)}
+              >
+                {compact ? "Show full review" : "Use compact review"}
+              </button>
+              <p className="mt-2 text-sm">
+                Select a value to check the source page. Use full review to edit. Approval is still
+                required.
+              </p>
+            </div>
+          )}
           {batch.status === "rejected" && submission?.reason && (
             <div className="sheet border-l-4 border-l-bad px-4 py-3">
               <p className="text-sm text-ink-soft">
@@ -380,11 +409,43 @@ export default function ReviewPage() {
                 <section key={docType} className="sheet">
                   <h2 className={`paper-${docType} px-4 py-1.5 !text-lg`}>{DOC_TYPES[docType]}</h2>
                   <ul className="divide-y divide-line">
-                    {own.map((field) => (
-                      <li key={field.id} className="px-4 py-3">
-                        <FieldEditor field={field} editing={editing} />
-                      </li>
-                    ))}
+                    {own.map((field) =>
+                      compact ? (
+                        <li key={field.id}>
+                          <button
+                            type="button"
+                            className="grid min-h-10 w-full grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto] items-center gap-2 px-4 py-1 text-left text-sm hover:bg-desk aria-pressed:bg-marker"
+                            aria-pressed={place.docType === docType && place.key === field.key}
+                            onClick={() => setPlace({ docType, key: field.key, page: field.page })}
+                          >
+                            <span>{fieldName(field.key)}</span>
+                            <span className="break-words">
+                              <strong>{shownValue(field.value)}</strong>
+                              {field.note && (
+                                <span className="block text-ink-soft">{field.note}</span>
+                              )}
+                            </span>
+                            <span>p. {field.page}</span>
+                          </button>
+                          {Array.from(new Set(field.origins ?? []))
+                            .filter((page) => page !== field.page)
+                            .map((page) => (
+                              <button
+                                type="button"
+                                key={page}
+                                className="btn ml-4 mb-1"
+                                onClick={() => setPlace({ docType, key: field.key, page })}
+                              >
+                                {fieldName(field.key)} · page {page}
+                              </button>
+                            ))}
+                        </li>
+                      ) : (
+                        <li key={field.id} className="px-4 py-3">
+                          <FieldEditor field={field} editing={editing} />
+                        </li>
+                      ),
+                    )}
                   </ul>
                 </section>
               )
