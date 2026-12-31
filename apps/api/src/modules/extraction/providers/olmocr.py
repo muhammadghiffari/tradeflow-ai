@@ -10,14 +10,16 @@ from .base import MAX_TOKENS, ModelProvider, page_prompt
 
 
 class Olmocr(ModelProvider):
-    async def ask(self, client: httpx.AsyncClient, page: Page) -> str:
-        model = settings.OLMOCR_MODEL
+    def model_for(self, page: Page) -> str:
         if page.kind == "text" and settings.OLMOCR_TYPED_MODEL:  # v2 is better on typed pages only (D10)
-            model = settings.OLMOCR_TYPED_MODEL
-        self.model = model
+            return settings.OLMOCR_TYPED_MODEL
+        return settings.OLMOCR_MODEL
+
+    async def ask(self, client: httpx.AsyncClient, page: Page) -> str:
+        self.model = self.model_for(page)
         picture = "data:image/jpeg;base64," + base64.b64encode(page.image).decode()
         response = await client.post(settings.OLMOCR_BASE_URL.rstrip("/") + "/chat/completions", json={
-            "model": model,
+            "model": self.model,
             "temperature": 0,
             "max_tokens": MAX_TOKENS,
             # exactly the prompt of the training, picture first: nothing may be added here

@@ -49,6 +49,7 @@ jobs:
       - run: pnpm --filter web lint
       - run: pnpm --filter web typecheck
       - run: pnpm --filter web build
+      - run: pnpm --filter web exec playwright test --config compact.config.ts
 
   # The public demo in one container, exactly as Vercel builds it, and one set of documents through it.
   online-demo:

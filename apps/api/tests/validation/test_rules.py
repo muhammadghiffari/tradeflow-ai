@@ -413,3 +413,22 @@ def test_generic_package_unit_needs_attention_but_is_not_a_contradiction():
     result = ready(clean(packing_list__total_packages="480 PKGS"))
     assert [(f.rule_id, f.severity) for f in result.findings] == [("CV015", "WARNING")]
     assert result.status == "ready" and not result.compact_review
+
+
+@pytest.mark.parametrize("change", ["past_end", "confirmed", "null"])
+def test_compact_requires_unedited_values_on_real_pages(change):
+    pairs = clean()
+    field = pairs[0][1]
+    if change == "past_end":
+        field.page = 2
+    elif change == "confirmed":
+        field.status = "confirmed"
+    else:
+        field.value = None
+    assert not ready(pairs).compact_review
+
+
+def test_item_reconciliation_stays_in_full_review():
+    data = batch_data(clean())
+    data.values[FieldRef(INV, "line_items")] = [{"sku": "A"}]
+    assert not readiness([], data).compact_review

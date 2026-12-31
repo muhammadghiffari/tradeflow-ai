@@ -164,3 +164,9 @@ def test_docker_passes_every_extraction_setting_on():
     names = [name for name in Settings.model_fields if name.startswith(("EXTRACTION_", "OLLAMA_", "GEMINI_", "OLMOCR_"))]
     compose = (REPO / "docker-compose.yml").read_text(encoding="utf-8")
     assert len(names) == 10 and [name for name in names if f"    {name}: " not in compose] == []
+
+
+@pytest.mark.parametrize("rate", [-1, float("inf"), float("nan")])
+def test_ocr_cost_inputs_are_finite_and_nonnegative(rate):
+    with pytest.raises(ValueError):
+        Settings(OCR_INPUT_USD_PER_MILLION=rate)

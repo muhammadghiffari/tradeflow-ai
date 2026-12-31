@@ -3,6 +3,7 @@
 uv run --project apps/api python -m eval.run saved   scores the saved answers of finetune/results; calls no model
 uv run --project apps/api python -m eval.run smoke   asks the model of .env about the 6 typed fictional documents
 uv run --project apps/api python -m eval.run test    the final test, once for each model, from 20 labelled documents on
+uv run --project apps/api python -m eval.run routing compares three live olmOCR strategies on the golden batches
 
 The result goes to eval/results/<date>-<commit>-<group>.json, with the raw answers. Labels are only read, never written.
 """
@@ -23,14 +24,14 @@ from unittest.mock import patch
 
 os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://nobody@127.0.0.1:9/none")  # required, never used here
 
-from eval.score import KEYS, golden_match, golden_metrics, judge, line_item_f1, report, rules
+from eval.score import KEYS, golden_match, golden_metrics, judge, line_item_f1, report, routing_cost, rules
 
 from src import private_mode
 from src.config import REPO, settings
 from src.modules.extraction import pages as pages_module
 from src.modules.extraction.checks import check_document, check_extraction
 from src.modules.extraction.pages import read_pages
-from src.modules.extraction.providers import provider_for
+from src.modules.extraction.providers import Olmocr, provider_for
 from src.modules.extraction.service import storable
 from tests.extraction.dev_set import dev_documents, saved_answers
 
@@ -145,13 +146,14 @@ def _effect(verdicts: dict, answer: dict, checked: dict) -> Counter:
     return Counter(map(name, verdicts))
 
 
-async def _ask(rows: list[dict]) -> list[dict]:
+async def _ask(rows: list[dict], strategy: str | None = None) -> list[dict]:
     answers = []
     for row in rows:
         path = REPO / row["file"]
         started = time.perf_counter()
         pages, sha256 = read_pages(path), hashlib.sha256(path.read_bytes()).hexdigest()
-        result = await provider_for(row["doc_type"], sha256).extract(pages)
+        provider = RoutingProvider(row["doc_type"], strategy) if strategy else provider_for(row["doc_type"], sha256)
+        result = await provider.extract(pages)
         fields = result.fields
         checked = check_extraction(row["doc_type"], fields, pages)
         answers.append({
@@ -161,15 +163,46 @@ async def _ask(rows: list[dict]) -> list[dict]:
             "provider_reasons": {key: field.reason for key, field in fields.items() if field.reason},
             "flagged": {key: field.reason for key, field in checked.items() if field.reason},
             "checked": {key: {"value": storable(field.value), "reason": field.reason,
-                              "source": field.source, "page": field.page, "note": field.note} for key, field in checked.items()},
+                              "source": field.source, "page": field.page, "note": field.note,
+                              "status": field.status} for key, field in checked.items()},
         })
         print(f"{row['file']}: {answers[-1]['seconds']} s", flush=True)
     return answers
 
 
-def golden(events: list[dict] | None = None) -> dict:
-    from src.modules.validation.rules import BatchData, DocumentEvidence, FieldEvidence, FieldRef, Severity
+def _evaluate(rows, answers):
+    from src.modules.validation.rules import BatchData, DocumentEvidence, FieldEvidence, FieldRef
     from src.modules.validation.service import readiness, validate
+
+    values, evidence, documents, open_fields = {}, {}, {}, []
+    fields = []
+    for row, answer in zip(rows, answers, strict=True):
+        documents[row["doc_type"]] = DocumentEvidence("application/pdf", page_kinds=tuple(answer["pages"]))
+        for key in KEYS[row["doc_type"]]:
+            ref = FieldRef(row["doc_type"], key)
+            field = answer["checked"][key]
+            values[ref] = field["value"]
+            evidence[ref] = FieldEvidence(field["source"], field["page"], field["reason"], field["note"], field["status"])
+            if field["reason"]:
+                open_fields.append(ref)
+            correct = golden_match(key, row["answer"][key], field["value"])
+            fields.append({"key": key, "correct": correct, "flagged": bool(field["reason"])})
+        if "line_items" in answer["checked"]:
+            ref = FieldRef(row["doc_type"], "line_items")
+            items = answer["checked"]["line_items"]
+            values[ref] = items["value"]
+            if items["reason"]:
+                open_fields.append(ref)
+            if "line_items" in row:
+                answer["line_item_f1"] = line_item_f1(row["line_items"], items["value"] or [])
+    data = BatchData(values, open_fields, documents, evidence)
+    findings = validate(data)
+    ready = readiness(findings, data)
+    return fields, ready
+
+
+def golden(events: list[dict] | None = None) -> dict:
+    from src.modules.validation.rules import Severity
 
     model = model_name()
     if settings.private:
@@ -179,31 +212,10 @@ def golden(events: list[dict] | None = None) -> dict:
     for batch in batches:
         rows = batch["documents"]
         answers = asyncio.run(_ask(rows))
-        values, evidence, documents, open_fields = {}, {}, {}, []
-        has_error = False
-        for row, answer in zip(rows, answers, strict=True):
-            documents[row["doc_type"]] = DocumentEvidence("application/pdf", page_kinds=tuple(answer["pages"]))
-            for key in KEYS[row["doc_type"]]:
-                ref = FieldRef(row["doc_type"], key)
-                field = answer["checked"][key]
-                values[ref] = field["value"]
-                evidence[ref] = FieldEvidence(field["source"], field["page"], field["reason"], field["note"])
-                if field["reason"]:
-                    open_fields.append(ref)
-                correct = golden_match(key, row["answer"][key], field["value"])
-                has_error |= not correct
-                fields.append({"key": key, "correct": correct, "flagged": bool(field["reason"])})
-            if "line_items" in answer["checked"]:
-                ref = FieldRef(row["doc_type"], "line_items")
-                items = answer["checked"]["line_items"]
-                values[ref] = items["value"]
-                if items["reason"]:
-                    open_fields.append(ref)
-                if "line_items" in row:
-                    answer["line_item_f1"] = line_item_f1(row["line_items"], items["value"] or [])
-        data = BatchData(values, open_fields, documents, evidence)
-        findings = validate(data)
-        ready = readiness(findings, data)
+        judged, ready = _evaluate(rows, answers)
+        fields.extend(judged)
+        has_error = any(not field["correct"] for field in judged)
+        findings = ready.findings
         actual = {f.rule_id for f in findings if f.severity != Severity.NOT_CHECKED}
         expected = set(batch["expected_findings"])
         validation.append({"expected": expected, "actual": actual})
@@ -218,6 +230,78 @@ def golden(events: list[dict] | None = None) -> dict:
             "scores": golden_metrics(fields=fields, validation=validation, compact=compact,
                                      batches=batch_results, seconds=durations, events=events), "batches": results}
 
+
+
+class RoutingProvider(Olmocr):
+    """Change only model selection; extraction and checking retain the true page kind."""
+
+    def __init__(self, doc_type: str, strategy: str):
+        super().__init__(doc_type)
+        self.strategy = strategy
+
+    def model_for(self, page):
+        if self.strategy == "base":
+            return settings.OLMOCR_MODEL
+        if self.strategy == "adapter":
+            return settings.OLMOCR_TYPED_MODEL
+        return super().model_for(page)
+
+
+async def _routing_batch(batch: dict, strategy: str) -> dict:
+    result = {"id": batch["id"], "tags": batch["tags"], "status": "failed", "documents": []}
+    rows = batch["documents"]
+    if len(rows) != len(KEYS) or {row["doc_type"] for row in rows} != set(KEYS):
+        raise ValueError("Expected one document of each type.")
+    for row in rows:
+        [doc] = await _ask([row], strategy)
+        result["documents"].append(doc)
+        metrics = doc["page_metrics"]
+        doc["cost_usd"] = routing_cost(metrics, settings.OCR_INPUT_USD_PER_MILLION, settings.OCR_OUTPUT_USD_PER_MILLION)
+        failure = next((page["result"] for page in metrics if page["result"] != "ok"), None)
+        if failure or not metrics or len(metrics) != len(doc["pages"]):
+            result["error"] = failure or next(iter(doc["provider_reasons"].values()), "missing_page_metrics")
+            return result
+    fields, ready = _evaluate(rows, result["documents"])
+    result.update(status="ok", fields=fields, valid=not batch["expected_findings"], blocked=ready.status == "blocked")
+    return result
+
+
+def routing() -> dict:
+    if settings.EXTRACTION_PROVIDER != "olmocr":
+        sys.exit("Routing requires the configured olmocr provider.")
+    if not settings.OLMOCR_TYPED_MODEL:
+        sys.exit("Routing requires a configured typed adapter model.")
+    batches = golden_set()
+    if settings.OLMOCR_MODEL == settings.OLMOCR_TYPED_MODEL:
+        sys.exit("Routing requires distinct base and adapter models.")
+    strategies = ("base", "adapter", "current")
+
+    async def collect():
+        return {mode: [await _routing_batch(batch, mode) for batch in batches] for mode in strategies}
+
+    results = asyncio.run(collect())
+    matched = {batch["id"] for batch in batches}
+    for attempts in results.values():
+        matched &= {item["id"] for item in attempts if item["status"] == "ok"}
+    output = {}
+    for mode, attempts in results.items():
+        categories = {}
+        for category in sorted({tag for batch in batches if batch["id"] in matched for tag in batch["tags"]}):
+            selected = [item for item in attempts if item["id"] in matched and category in item["tags"]]
+            docs = [doc for item in selected for doc in item["documents"]]
+            metric = golden_metrics(fields=[field for item in selected for field in item["fields"]],
+                                    validation=[], compact=[], batches=selected,
+                                    seconds=[doc["seconds"] for doc in docs], events=None)
+            categories[category] = {"batches": len(selected), "documents": len(docs),
+                                    **{key: metric[key] for key in ("cfem", "silent_error_rate", "frr", "latency_p95_seconds")}}
+        models_used = sorted({metric["model"] for item in attempts for doc in item.get("documents", [])
+                              for metric in doc.get("page_metrics", []) if metric.get("model")})
+        output[mode] = {"reported_models": models_used, "categories": categories, "attempts": attempts,
+                        "failures": [item for item in attempts if item["status"] != "ok"]}
+    return {"order": list(strategies), "latency_unit": "document", "group": "routing", "labels_verified": False, "provider": "olmocr",
+            "configured_models": {"base": settings.OLMOCR_MODEL, "typed_adapter": settings.OLMOCR_TYPED_MODEL},
+            "reported_models_source": "provider page metrics (requested model identifiers)",
+            "matched_batch_ids": sorted(matched), "strategies": output}
 
 def ask(group: str) -> dict:
     if group == "golden":
@@ -244,10 +328,10 @@ def _git(*args: str) -> str:
 
 
 def main(args: list[str]) -> None:
-    if args not in (["saved"], ["smoke"], ["test"], ["golden"]) and not (len(args) == 3 and args[:2] == ["golden", "--events"]):
+    if args not in (["saved"], ["smoke"], ["test"], ["golden"], ["routing"]) and not (len(args) == 3 and args[:2] == ["golden", "--events"]):
         sys.exit(__doc__)
     events = json.loads(Path(args[2]).read_text(encoding="utf-8")) if len(args) == 3 else None
-    result = saved() if args == ["saved"] else golden(events) if args[0] == "golden" else ask(args[0])
+    result = saved() if args == ["saved"] else golden(events) if args[0] == "golden" else routing() if args == ["routing"] else ask(args[0])
     now, commit = datetime.now().astimezone(), _git("rev-parse", "--short", "HEAD")
     changed = _git("status", "--porcelain", "--", "eval", "finetune", "apps/api", "packages/db", ":!eval/results")
     result = {"at": now.isoformat(timespec="seconds"), "commit": commit, "uncommitted_changes": bool(changed)} | result
@@ -255,7 +339,7 @@ def main(args: list[str]) -> None:
     target = RESULTS / f"{now:%Y-%m-%d}-{commit}-{args[0]}.json"
     with target.open("x", encoding="utf-8", newline="\n") as file:  # never over an older result
         file.write(json.dumps(result, indent=2, ensure_ascii=False) + "\n")
-    if args[0] == "golden":
+    if args[0] in ("golden", "routing"):
         print(f"Saved in {target}")
         return
     for name, score in result["scores"].items():

@@ -6,7 +6,7 @@ from typing import Literal, Self
 from urllib.parse import urlsplit
 
 import httpx
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import make_url
 
@@ -36,6 +36,8 @@ class Settings(BaseSettings):
     PUBLIC_DEMO: bool = False  # anybody may start, each visitor in a company of their own; only with the stub provider
     EXTRACTION_PROVIDER: Literal["stub", "gemini", "ollama", "olmocr"] = "stub"  # ollama = private mode
     EXTRACT_LINE_ITEMS: bool = False
+    OCR_INPUT_USD_PER_MILLION: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    OCR_OUTPUT_USD_PER_MILLION: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     BTKI_PATH: str = ""
     EXTRACTION_TIMEOUT: float = 300  # seconds for one page; a small model on a laptop is slow
     GEMINI_API_KEY: SecretStr | None = None

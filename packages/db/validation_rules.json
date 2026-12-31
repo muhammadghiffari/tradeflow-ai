@@ -6,8 +6,7 @@
   "tariff": {"id": "CV019", "severity": "ERROR"},
   "compact_review": {
     "enabled": true,
-    "shadow_only": true,
-    "description": "Shadow recommendation only, never a submission (D97). Eligible only for 100% digital PDFs with complete text-layer evidence, no WARNING or NOT_CHECKED findings, exact agreement on weight, package count and package-unit family, exact Decimal CIF = FOB + freight + insurance, and valid ISO 6346/BIC container check digits. D27 and CV005 stay unchanged.",
+    "description": "Optional compact display with explicit versioned approval (D98). Eligible only for 100% digital PDFs with complete text-layer evidence, no WARNING or NOT_CHECKED findings, exact agreement on weight, package count and package-unit family, exact Decimal CIF = FOB + freight + insurance, and valid ISO 6346/BIC container check digits. D27 and CV005 stay unchanged.",
     "require_pdf": true,
     "require_text_layer": true,
     "require_page_metadata": true,

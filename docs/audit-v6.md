@@ -29,3 +29,11 @@ Apply the database migrations before starting the API and worker. Keep their set
 ```json
 [{"version":"synthetic","start":"2026-01-01","end":"2026-12-31","codes":["12345678"]}]
 ```
+
+## Wave 3
+
+Run `uv run --project apps/api python -m eval.run routing` only on an authorized olmOCR endpoint with distinct `OLMOCR_MODEL` and `OLMOCR_TYPED_MODEL` values. This makes live calls for three policies over the synthetic golden corpus. Compare the base model on all pages, the adapter on all pages and the configured policy that selects the adapter on text pages. Reported model identifiers come from the requests. Confirm the served revisions separately.
+
+Check the failure lists and matched IDs before reading the category metrics. Only batches completed under all policies contribute to the comparison. Missing categories have no comparable results. Document P95 includes rendering, inference and checks. Set both USD token rates in the environment only when the same rates apply to both models. A null estimate indicates missing telemetry or prices. Token estimates exclude infrastructure and human review. Never infer image performance from saved typed answers. These small regression groups cannot certify a production threshold.
+
+The review screen starts in full mode. For an untouched digital batch, the server can offer a compact view of every value with a link to the source page. Switching views does not confirm fields or submit anything. Open full review to edit. Pending changes, item rows, manual confirmations, inconsistent metadata and validation findings keep full review in place. The same version check and explicit approval apply in both views.

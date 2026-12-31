@@ -40,6 +40,7 @@ class FieldEvidence:
     page: int | None
     reason: str | None = None
     note: str | None = None
+    status: str | None = None
 
 
 @dataclass(frozen=True)
@@ -199,7 +200,7 @@ def _shown(value: str | list[str]) -> str:
     return ", ".join(value) if isinstance(value, list) else value
 
 
-# --- shadow compact review (D97) ---
+# --- compact review (D98) ---
 
 _PACKAGE_FAMILIES = {
     "CTN": "CARTON", "CTNS": "CARTON", "CARTON": "CARTON", "CARTONS": "CARTON",
@@ -209,10 +210,12 @@ _PACKAGE_FAMILIES = {
 
 
 def compact_review(config: dict, batch: BatchData, findings: list[Finding], ready: bool) -> tuple[bool, list[str]]:
-    """Shadow recommendation only (D97); it never approves or submits anything."""
+    """Display eligibility only. Approval is always a separate action."""
     if not config.get("enabled", True):
         return False, ["Compact review is disabled in validation_rules.json."]
     reasons: list[str] = []
+    if any(ref.key == "line_items" for ref in batch.values):
+        reasons.append("Review the item rows in full.")
     _compact_evidence(config, batch, reasons)
     _compact_findings(config, findings, reasons)
     _compact_measurements(config, batch, reasons)
@@ -260,6 +263,12 @@ def _compact_evidence(config: dict, batch: BatchData, reasons: list[str]) -> Non
             if config.get("require_page_metadata", True) and (
                     not isinstance(evidence.page, int) or isinstance(evidence.page, bool) or evidence.page < 1):
                 problems.append("page missing")
+            elif config.get("require_page_metadata", True):
+                document = batch.documents.get(doc_type)
+                if document and document.page_kinds and evidence.page > len(document.page_kinds):
+                    problems.append("page out of range")
+            if evidence.status != "ok" or _value(batch, ref) is None:
+                problems.append("value missing or already reviewed")
             if evidence.reason:
                 problems.append(f"reason is {evidence.reason}")
             if problems:

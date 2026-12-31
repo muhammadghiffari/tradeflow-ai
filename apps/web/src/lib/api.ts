@@ -73,7 +73,21 @@ export function shownValue(value: Field["value"]): string {
   return typeof value[0] === "object" ? JSON.stringify(value) : value.join(", ");
 }
 
+export function canCompact(status: Status, validation: Validation, pending: number): boolean {
+  return (
+    status === "needs_review" &&
+    pending === 0 &&
+    validation.compact_review === true &&
+    validation.status === "ready" &&
+    validation.findings.length === 0 &&
+    validation.open_fields.length === 0 &&
+    validation.reasons.length === 0
+  );
+}
+
 export interface Validation {
+  compact_review: boolean;
+  reasons: string[];
   status: "blocked" | "ready";
   open_fields: { doc_type: DocType; key: string }[];
   findings: {
