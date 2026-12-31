@@ -18,7 +18,7 @@ flowchart LR
     E -.-> H
 ```
 
-The FastAPI modular monolith runs as an API and a worker. PostgreSQL stores application data, the job queue, LangGraph checkpoints and an append-only SHA-256 hash-chained audit log. The Next.js interface and the simulator are separate processes. The model proposes values; code checks them, and a signed-in person must approve the exact version sent. An edit cancels the approval.
+The FastAPI modular monolith runs as an API and a worker. PostgreSQL stores application data, the job queue, LangGraph `PostgresSaver` checkpoints and an append-only SHA-256 hash-chained audit log. The Next.js interface and HTTP simulator are separate processes; simulator persistence is optional for standalone use and configured with a volume in Compose. The model proposes values; code checks them, and a signed-in person must approve the exact version sent. An edit cancels the approval.
 
 ## Quick start
 
@@ -40,7 +40,7 @@ The command starts a local demo with fictional data and recorded answers, then p
 | Versioned tariff reference | `BTKI_PATH` enables CV019 against a locally supplied, dated BTKI JSON reference. Without it, HS validation is format-only; no official tariff catalogue ships here. |
 | Audit and checkpoint | New history entries mask selected sensitive values. A separately stored checkpoint can detect removal or alteration of history through that checkpoint; it cannot protect rows added later. See [audit operations](docs/audit-v6.md). |
 | Compact review | Eligible digital batches offer an opt-in compact view. Full review is the default; either view requires explicit approval of the same version. |
-| Model routing | The optional `olm-ocr-cipl-v2` adapter can read text pages while the base olmOCR model reads image pages. A routing evaluation compares three policies on matched golden batches; no improvement is assumed. |
+| Model routing | With `OLMOCR_TYPED_MODEL` set, the optional `olm-ocr-cipl-v2` adapter reads text pages while the base olmOCR model reads image pages. The setting is empty by default. Mocked routing tests cover selection and failure handling; the golden corpus has 36 synthetic pages. No live routing improvement is assumed. |
 
 These features have automated coverage in the repository; see the [audit notes](docs/audit-v6.md) for test scope and operating limits.
 
@@ -73,7 +73,7 @@ uv run --project apps/api python -m eval.run golden
 uv run --project apps/api python -m eval.run routing  # requires distinct olmOCR base and adapter models
 ```
 
-Both commands make live provider calls. The routing run compares base-only, adapter-on-all-pages and current routing on the same successfully completed batches. Check failures and matched IDs before interpreting results. Page telemetry records requested model identifiers, which do not independently prove which server revision was served. Optional token prices estimate provider charges only when usage is available. See [golden corpus notes](eval/fixtures/golden_v1/README.md) and the [model card](docs/model-card-olm-ocr-cipl-v2.md).
+Both commands make live provider calls. The routing run compares base-only, adapter-on-all-pages and current routing on the same successfully completed batches. Check failures and matched IDs before interpreting results. Page telemetry records requested model identifiers, which do not independently prove which server revision was served. Optional token prices estimate provider charges only when usage is available. See [golden corpus notes](docs/audit-v6.md) and the [model card](docs/model-card-olm-ocr-cipl-v2.md).
 
 ## Limits
 

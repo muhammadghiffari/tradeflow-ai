@@ -2,7 +2,7 @@
 
 This audit started at `bb754a1`; the current implementation described here includes merged PRs [#5](https://github.com/muhammadghiffari/tradeflow-ai/pull/5), [#6](https://github.com/muhammadghiffari/tradeflow-ai/pull/6) and [#7](https://github.com/muhammadghiffari/tradeflow-ai/pull/7). The scope covers extraction, review, the simulator, evaluation and audit history. No real customs endpoint was tested.
 
-The golden PDFs are synthetic and their labels have not been independently verified. The new golden and routing evaluations have not been run live on a GPU; they are regression tools, not evidence of production accuracy.
+The golden corpus contains 36 synthetic pages; routing behavior has mocked tests, but those tests are not a live run over the corpus. The labels have not been independently verified. The new golden and routing evaluations have not been run live on a GPU; they are regression tools, not evidence of production accuracy.
 
 ## Wave 1
 

@@ -226,7 +226,6 @@ Technical documentation:
 - `docs/TradeFlow_SRS_v5.2.md` — Software Requirements Specification  
 - `docs/TradeFlow_SDD_v5.2.md` — System Design Document
 - `eval/fixtures/real_bl_ground_truth.json` — OCR ground truth (8 real carrier docs)
-- `TASKS.md` — Implementation checklist (103 tasks)
 - `E2E_Runbook.md` — Demo guide
 
 ---

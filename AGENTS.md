@@ -2,7 +2,7 @@
 
 TradeFlow reads import shipping documents (bill of lading, packing list, commercial invoice), lets a person check every uncertain field, and submits a customs declaration to a **simulator** of CEISA 4.0. It has never been connected to the real customs system.
 
-This file replaces the v5.2 agent instructions. If it conflicts with `docs/TradeFlow_PRD_v5.2.md`, `docs/TradeFlow_SRS_v5.2.md`, `docs/TradeFlow_SDD_v5.2.md` or `TASKS.md`, this file and `docs/PRD-v6.md` win. The v5.2 files are background only.
+This file replaces the v5.2 agent instructions. If it conflicts with `docs/TradeFlow_PRD_v5.2.md`, `docs/TradeFlow_SRS_v5.2.md` or `docs/TradeFlow_SDD_v5.2.md`, this file and `docs/PRD-v6.md` win. The v5.2 files are background only.
 
 ## Read first
 1. `docs/PRD-v6.md`: what to build and what was cut.

@@ -32,13 +32,10 @@ Label di `eval/fixtures/golden_v1` dibuat bersama PDF sintetisnya dan belum dipe
 
 `uv run --project apps/api python -m eval.run golden` memakai provider non-stub yang dikonfigurasi. `uv run --project apps/api python -m eval.run routing` membutuhkan endpoint olmOCR yang diizinkan serta `OLMOCR_MODEL` dan `OLMOCR_TYPED_MODEL` yang berbeda. Kedua perintah membuat panggilan model langsung; perbandingan golden dan routing baru belum dijalankan di GPU. Baca kegagalan dan ID batch yang cocok sebelum membaca metrik. Penggunaan GPU sewaan dan biayanya membutuhkan keputusan pemilik; jangan jalankan model berat di laptop ini. Lihat [audit-v6.md](audit-v6.md) dan `finetune/PANDUAN-FINETUNE.md`.
 
-## Bersihkan `.mcp.json` (sekitar 2 menit)
-File ini menyalakan alat bantu Supabase, Linear, Sentry, Vercel dan PostHog, padahal proyek ini tidak memakainya lagi. Tiap alat mengunduh paket dari internet dan menerima kunci aksesmu. Hapus semua bagian selain `github`, lalu commit.
-
 ## Putuskan nasib 8 PDF formulir pelayaran (sekitar 5 menit)
-Di `eval/fixtures/` ada 8 PDF (Cordelia, Evergreen, Hapag, MSC, Maersk). Hak pakainya tidak jelas, tetapi file itu sudah ada di repo GitHub kamu. Demo tidak memakainya, dan ada tes yang menjaganya. Saya tidak menghapusnya.
-1. Kalau kamu tidak yakin punya hak: `git rm -r eval/fixtures`, hapus juga `apps/api/tests/test_demo.py`, lalu commit.
-2. Itu tidak menghapusnya dari riwayat git. Untuk benar-benar hilang, buat repo menjadi privat, atau tulis ulang riwayatnya. Itu keputusanmu.
+Di `eval/fixtures/` ada PDF formulir kapal lama (Cordelia, Evergreen, Hapag, MSC, Maersk), bersama corpus golden sintetis. Hak pakai formulir lama belum jelas; salah satunya juga mengandung kandidat alamat email yang perlu diperiksa. Demo tidak memakainya. Pemilik harus memutuskan nasib tiap PDF dan menyesuaikan tes tanpa menghapus corpus golden.
+
+Menghapus file dari versi terbaru tidak menghapusnya dari riwayat Git. Menjadikan repo privat atau menulis ulang riwayat memerlukan keputusan pemilik.
 
 ## Coba Docker sekali (opsional, sekitar 10 menit)
 Tidak wajib: CI di GitHub sudah menjalankannya di Linux, dari unggah sampai diterima, dengan memori 443 MiB (`docs/evidence/docker-stats-ci.md`). Di komputermu sendiri belum pernah dicoba.

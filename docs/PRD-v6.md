@@ -1,14 +1,18 @@
 # TradeFlow AI: continuation PRD v6
 
-Status: proposed, 23 December 2026. Replaces the scope of PRD v5.2. Owner: Muhammad Ghiffari.
+Status: original proposal, 23 December 2026. Replaces the scope of PRD v5.2. Owner: Muhammad Ghiffari.
+
+**Current implementation:** PRs #5–#7 are merged. The system is a modular monolith: Next.js, FastAPI API and worker, PostgreSQL data and job queue, LangGraph `PostgresSaver`, and an HTTP CEISA simulator with optional standalone file persistence. The PostgreSQL audit log is append-only and hash-chained; protect an exported checkpoint independently. See [README](../README.md), [audit notes](audit-v6.md), and [progress](PROGRESS.md) for current behavior and limits.
+
+The `olm-ocr-cipl-v2` adapter is optional: `OLMOCR_TYPED_MODEL` defaults to empty. When set, text pages use that model and scan/photo pages use `OLMOCR_MODEL`; the public demo uses `stub`. Mocked tests cover routing decisions and the synthetic golden corpus contains 36 pages. Live GPU measurements of accuracy, cost and latency for golden/routing have not been run, and the golden labels are not independently verified. The findings and targets below describe the original proposal and do not describe current behavior unless stated.
 
 ## 1. Goal
 A person can upload three shipping documents, correct what the system is unsure about, approve, submit to the CEISA simulator, and see the full history. It works on one small server, and every number in the README can be reproduced.
 
 **Portfolio goal:** show a complete agent workflow with human approval, a private local mode, and an honest evaluation of a QLoRA fine-tune.
 
-## 2. What the code does today
-Checked on commit `main` of 26 July 2026.
+## 2. Historical baseline before v6
+Checked on commit `main` of 26 July 2026; these findings are not a current status report.
 
 | # | Finding | Where |
 |---|---|---|
@@ -112,7 +116,7 @@ v2 was trained and scored; read `finetune/HASIL-V2.md`. Scores are fields right,
 | `smoke`, 6 typed documents | 60/66 | 61/66 |
 | Handwritten, 5 documents (`finetune/handwritten`) | 44/55 | 43/55 |
 
-v2 is used for typed documents. It does not help with handwriting, so the app must send handwritten and scanned pages to a person. The 5 handwritten documents count toward the 20 `test` documents; the owner checked their labels before the models ran.
+When explicitly configured, v2 is used for typed pages; scanned or photo pages route to the base model and require human review. The 5 handwritten documents count toward the 20 `test` documents; the owner checked their labels before the models ran.
 
 ## 7. Risks
 | Risk | Response |

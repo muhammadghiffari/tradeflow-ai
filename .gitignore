@@ -44,3 +44,8 @@ next-env.d.ts
 /storage/
 /backups/
 test-results/
+
+# Local assistant/session notes
+/.mcp.json
+/PROMPTS-per-sesi.md
+/TASKS.md

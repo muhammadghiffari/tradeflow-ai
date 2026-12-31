@@ -9,7 +9,7 @@ PRs [#5](https://github.com/muhammadghiffari/tradeflow-ai/pull/5), [#6](https://
 - Extraction preserves ambiguous leading decimals for human correction; CV015–CV017 check package families, net/gross weight and currency evidence. See `tests/extraction/test_checks.py` and `tests/validation/test_rules.py`.
 - Optional CV018 reconciles supported item rows; optional CV019 uses an operator-supplied, dated BTKI reference. The worker renews leases, and the simulator can persist state and rejects conflicting AJU reuse. See [audit notes](audit-v6.md) for limits and test paths in `apps/api/tests`.
 - Audit verification exports and compares independently stored checkpoints. Compact review is opt-in with versioned human approval; the full view is the default. The routing evaluator compares base, adapter and current policies on matched successful golden batches.
-- The golden labels are synthetic and have not been independently reviewed. Live GPU runs of the new golden and routing evaluations remain outstanding. The older final-model benchmark described below is a separate, unfinished task.
+- The golden corpus contains 36 synthetic pages; mocked routing tests do not establish live-model performance. Its labels have not been independently reviewed. Live GPU runs of the new golden and routing evaluations remain outstanding. The older final-model benchmark described below is a separate, unfinished task.
 
 The PR checks above are historical evidence for those PRs, not a claim that every later commit has passed CI. Documentation-only updates need their own checks.
 

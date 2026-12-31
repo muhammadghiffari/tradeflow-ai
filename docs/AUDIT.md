@@ -1,5 +1,7 @@
 # Audit of the whole repository
 
+**Historical audit:** statuses below record an earlier review. The worker now renews job leases, and `.mcp.json` was removed from public tracking. See [audit-v6.md](audit-v6.md) for current behavior.
+
 **What this repo does:** It reads the three papers of an import shipment with a model, checks each value with plain code, lets a person correct and approve them, and sends the approved version to a customs simulator. A web app, an API and a background worker share one PostgreSQL database.
 
 **Assumed load:** a few companies, some tens of people, some hundred shipments a day, one worker.
