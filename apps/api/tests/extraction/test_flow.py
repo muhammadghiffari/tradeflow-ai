@@ -80,6 +80,8 @@ def test_history_and_checkpoint(upload):
         [row] = session.scalars(select(AuditLog).where(AuditLog.action == "extraction.finished"))
         assert (row.actor, str(row.batch_id), row.after["status"]) == ("worker", batch.split("/")[-1], "needs_review")
         assert row.after["fields"]["bill_of_lading"]["bl_number"] == {"value": "MAEU-CT-08842", "status": "ok", "reason": None}
+        for key in ("importer_npwp", "exporter_name", "cif_value"):
+            assert row.after["fields"]["invoice"][key]["value"] == "[redacted]"
         assert session.scalars(select(Job.status)).all() == ["done"]
         stored = "".join(map(str, session.execute(text(
             "SELECT checkpoint::text, metadata::text FROM checkpoints UNION ALL "

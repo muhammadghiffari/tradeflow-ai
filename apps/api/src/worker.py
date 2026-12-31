@@ -101,9 +101,9 @@ def _work(worker_id: str) -> bool:
             session.commit()
         except Exception as error:
             session.rollback()
-            log.exception("job %s (%s) failed", job_id, kind)
+            log.error("job %s (%s) failed: %s", job_id, kind, type(error).__name__)
             try:
-                job = fail(session, job_id, f"{type(error).__name__}: {error}")
+                job = fail(session, job_id, type(error).__name__)
             except LeaseLost:
                 log.warning("job %s (%s) now belongs to another worker", job_id, kind)
                 return True
@@ -118,8 +118,8 @@ def _give_up(session: Session, job: Job) -> None:
         try:
             with session.begin_nested():
                 ON_DEAD[job.kind](session, job)
-        except Exception:  # the job must still end, or it would come back forever
-            log.exception("the hook for dead job %s (%s) failed", job.id, job.kind)
+        except Exception as error:  # the job must still end, or it would come back forever
+            log.error("dead job hook %s (%s) failed: %s", job.id, job.kind, type(error).__name__)
 
 
 if __name__ == "__main__":

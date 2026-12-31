@@ -36,7 +36,7 @@ def rows(folder="CIPL_HappyPath_CDP_01", names=HAPPY, status=None, **changes):
     pairs = []
     for doc_type, name in names.items():
         for key, field in extracted(folder, doc_type, name).items():
-            row = Field(key=key, value=field.value, status=(status or {}).get((doc_type, key), field.status))
+            row = Field(key=key, value=field.value, note=field.note, status=(status or {}).get((doc_type, key), field.status))
             if f"{doc_type}__{key}" in changes:
                 row.value, row.status = changes.pop(f"{doc_type}__{key}"), "edited"
             pairs.append((Document(doc_type=doc_type), row))
@@ -61,12 +61,15 @@ CASES = {
     "CV005": ({"bill_of_lading__container_numbers": ["MRKU1234567", "MRKU234567", "MRKU3456789"]}, {}),
     "CV006": ({"packing_list__bl_number": "MAEU-CT-08843"}, {"packing_list__bl_number": "maeu ct 08842"}),
     "CV007": ({"packing_list__gross_weight": "16080.0"}, {"packing_list__gross_weight": "16090.0"}),  # 1.05%, 0.98%
-    "CV008": ({"packing_list__total_packages": "479 CARTONS"}, {"packing_list__total_packages": "480 PKGS"}),
+    "CV008": ({"packing_list__total_packages": "479 CARTONS"}, {"packing_list__total_packages": "480 CTNS"}),
     "CV011": ({"bill_of_lading__port_of_loading": "NINGBO, CHINA"}, {"bill_of_lading__port_of_loading": "HAIPHONG (VNHPH)"}),
     "CV012": ({"packing_list__container_numbers": ["MRKU1234567", "MRKU2345678"]},
               {"packing_list__container_numbers": ["MRKU3456789", "MRKU1234567", "MRKU2345678"]}),
     "CV013": ({"invoice__importer_name": "PT PERUSAHAAN LAIN"}, {"invoice__importer_name": "Pt Cakra Manufaktur  Indonesia"}),
     "CV014": ({"packing_list__exporter_name": "OTHER TRADING LTD"}, {}),
+    "CV015": ({"packing_list__total_packages": "480 PLTS"}, {}),
+    "CV016": ({"packing_list__net_weight": "16251"}, {"packing_list__net_weight": "16250"}),
+    "CV017": ({"invoice__currency": "EUR"}, {}),
 }
 
 
@@ -77,7 +80,7 @@ def test_every_active_rule_has_a_case():
 def test_inactive_rules_say_why_and_the_other_rules_are_all_there():
     assert {rule_id for rule_id, rule in RULES.items() if not rule["active"]} == {"CV009", "CV010"}
     assert all(rule["reason"] for rule in RULES.values() if not rule["active"])
-    assert set(RULES) == {f"CV{number:03}" for number in range(1, 15)}
+    assert set(RULES) == {f"CV{number:03}" for number in range(1, 18)}
 
 
 @pytest.mark.parametrize("rule_id", [rule_id for rule_id, rule in RULES.items() if rule["active"]])
@@ -149,7 +152,8 @@ def test_a_missing_input_is_reported_as_not_checked(field, value, rule_id, sever
 
 def test_a_stored_number_means_what_the_declaration_sends():
     """16.250 in the table is sent as 16.25, so it must differ from 16250 here."""
-    assert [(f.rule_id, f.severity) for f in check(packing_list__gross_weight="16.250")] == [("CV007", "ERROR")]
+    assert [(f.rule_id, f.severity) for f in check(packing_list__gross_weight="16.250")] == [
+        ("CV007", "ERROR"), ("CV016", "ERROR")]
 
 
 def test_a_zero_is_a_value():
@@ -196,10 +200,10 @@ def test_the_rejected_set_is_ready_after_a_person_corrected_it():
     assert ready(fixed).status == "ready"
 
 
-def test_warnings_and_not_checked_are_listed_but_do_not_block():
+def test_unresolved_null_blocks_even_without_error():
     result = ready(rows(bill_of_lading__container_numbers=["BAD"], packing_list__container_numbers=["BAD"],
                         packing_list__bl_number=None))
-    assert (result.status, [f.severity for f in result.findings]) == ("ready", ["WARNING", "WARNING", "NOT_CHECKED"])
+    assert (result.status, [f.severity for f in result.findings]) == ("blocked", ["WARNING", "WARNING", "NOT_CHECKED"])
 
 
 def test_a_batch_without_its_fields_is_never_ready():
@@ -290,7 +294,7 @@ def test_compact_review_needs_zero_package_difference():
 
 def test_compact_review_requires_the_same_package_unit():
     result = ready(clean(packing_list__total_packages="480 PALLETS"))
-    assert (result.status, result.findings) == ("ready", [])
+    assert result.status == "blocked"
     assert result.compact_review is False
     assert explains(result, "unit", "pallet")
 
@@ -333,9 +337,9 @@ def test_compact_review_is_blocked_by_a_warning_without_changing_ready():
     assert explains(result, "warning", "cv014")
 
 
-def test_compact_review_is_blocked_by_not_checked_without_changing_ready():
+def test_unresolved_null_also_blocks_compact():
     result = ready(clean(packing_list__bl_number=None))
-    assert (result.status, [finding.severity for finding in result.findings]) == ("ready", ["NOT_CHECKED"])
+    assert (result.status, [finding.severity for finding in result.findings]) == ("blocked", ["NOT_CHECKED"])
     assert result.compact_review is False
     assert explains(result, "not checked", "not_checked", "cv006")
 
@@ -403,3 +407,9 @@ def test_compact_review_rejects_mixed_document_pages_even_when_fields_are_text_l
     assert (result.status, result.findings) == ("ready", [])
     assert result.compact_review is False
     assert explains(result, "mixed", "image", "scan", "text", "page")
+
+
+def test_generic_package_unit_needs_attention_but_is_not_a_contradiction():
+    result = ready(clean(packing_list__total_packages="480 PKGS"))
+    assert [(f.rule_id, f.severity) for f in result.findings] == [("CV015", "WARNING")]
+    assert result.status == "ready" and not result.compact_review

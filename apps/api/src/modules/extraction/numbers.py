@@ -25,7 +25,7 @@ def parse_number(text: str) -> ParsedNumber:
     bracketed = before.endswith("(") and text[found[0].end() :].lstrip().startswith(")")
     if bracketed or before.endswith(("-", "\u2212", "\u2013")):  # accounting brackets, minus sign, en dash
         return ParsedNumber(None, False)
-    if re.search(r"(?<![A-Za-z])[.,]$", before):
+    if before.endswith((".", ",")) and before.casefold() != "rp.":
         return ParsedNumber(None, True)
 
     token = found[0].group()

@@ -23,7 +23,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://nobody@127.0.0.1:9/none")  # required, never used here
 
-from eval.score import KEYS, judge, report, rules
+from eval.score import KEYS, golden_match, golden_metrics, judge, report, rules
 
 from src import private_mode
 from src.config import REPO, settings
@@ -38,6 +38,12 @@ GROUND_TRUTH = REPO / "eval/ground_truth/v6.json"  # [{file, doc_type, answer}],
 HANDWRITTEN = REPO / "finetune/handwritten"
 RESULTS = REPO / "eval/results"
 ENOUGH = 20
+GOLDEN = REPO / "eval/fixtures/golden_v1/labels.json"
+
+
+def golden_set() -> list[dict]:
+    """Read the synthetic batch manifest without touching the owner's ground truth."""
+    return json.loads(GOLDEN.read_text(encoding="utf-8"))
 
 
 def smoke_set() -> list[dict]:
@@ -143,22 +149,68 @@ async def _ask(rows: list[dict]) -> list[dict]:
     answers = []
     for row in rows:
         path = REPO / row["file"]
-        pages, sha256 = read_pages(path), hashlib.sha256(path.read_bytes()).hexdigest()
         started = time.perf_counter()
+        pages, sha256 = read_pages(path), hashlib.sha256(path.read_bytes()).hexdigest()
         fields = (await provider_for(row["doc_type"], sha256).extract(pages)).fields
         checked = check_extraction(row["doc_type"], fields, pages)
         answers.append({
             "file": row["file"], "sha256": sha256, "doc_type": row["doc_type"], "pages": [page.kind for page in pages],
-            "seconds": round(time.perf_counter() - started, 1),
+            "seconds": round(time.perf_counter() - started, 4),
             "answer": {key: storable(field.value) for key, field in fields.items()},
             "provider_reasons": {key: field.reason for key, field in fields.items() if field.reason},
             "flagged": {key: field.reason for key, field in checked.items() if field.reason},
+            "checked": {key: {"value": storable(field.value), "reason": field.reason,
+                              "source": field.source, "page": field.page, "note": field.note} for key, field in checked.items()},
         })
         print(f"{row['file']}: {answers[-1]['seconds']} s", flush=True)
     return answers
 
 
+def golden(events: list[dict] | None = None) -> dict:
+    from src.modules.validation.rules import BatchData, DocumentEvidence, FieldEvidence, FieldRef, Severity
+    from src.modules.validation.service import readiness, validate
+
+    model = model_name()
+    if settings.private:
+        private_mode.install(settings.service_hosts)
+    batches = golden_set()
+    fields, validation, compact, durations, results, batch_results = [], [], [], [], [], []
+    for batch in batches:
+        rows = batch["documents"]
+        answers = asyncio.run(_ask(rows))
+        values, evidence, documents, open_fields = {}, {}, {}, []
+        has_error = False
+        for row, answer in zip(rows, answers, strict=True):
+            documents[row["doc_type"]] = DocumentEvidence("application/pdf", page_kinds=tuple(answer["pages"]))
+            for key in KEYS[row["doc_type"]]:
+                ref = FieldRef(row["doc_type"], key)
+                field = answer["checked"][key]
+                values[ref] = field["value"]
+                evidence[ref] = FieldEvidence(field["source"], field["page"], field["reason"], field["note"])
+                if field["reason"]:
+                    open_fields.append(ref)
+                correct = golden_match(key, row["answer"][key], field["value"])
+                has_error |= not correct
+                fields.append({"key": key, "correct": correct, "flagged": bool(field["reason"])})
+        data = BatchData(values, open_fields, documents, evidence)
+        findings = validate(data)
+        ready = readiness(findings, data)
+        actual = {f.rule_id for f in findings if f.severity != Severity.NOT_CHECKED}
+        expected = set(batch["expected_findings"])
+        validation.append({"expected": expected, "actual": actual})
+        compact.append({"eligible": ready.compact_review, "has_error": has_error or bool(expected)})
+        batch_results.append({"valid": not expected, "blocked": ready.status == "blocked"})
+        durations.append(sum(answer["seconds"] for answer in answers))
+        results.append({"id": batch["id"], "answers": answers, "expected_findings": sorted(expected),
+                        "actual_findings": sorted(actual), "compact": ready.compact_review})
+    return {"group": "golden", "labels_verified": False, "provider": settings.EXTRACTION_PROVIDER, "model": model,
+            "scores": golden_metrics(fields=fields, validation=validation, compact=compact,
+                                     batches=batch_results, seconds=durations, events=events), "batches": results}
+
+
 def ask(group: str) -> dict:
+    if group == "golden":
+        return golden()
     rows = smoke_set() if group == "smoke" else test_set()
     if group == "test":
         require_enough(rows)
@@ -181,16 +233,20 @@ def _git(*args: str) -> str:
 
 
 def main(args: list[str]) -> None:
-    if args not in (["saved"], ["smoke"], ["test"]):
+    if args not in (["saved"], ["smoke"], ["test"], ["golden"]) and not (len(args) == 3 and args[:2] == ["golden", "--events"]):
         sys.exit(__doc__)
-    result = saved() if args == ["saved"] else ask(args[0])
+    events = json.loads(Path(args[2]).read_text(encoding="utf-8")) if len(args) == 3 else None
+    result = saved() if args == ["saved"] else golden(events) if args[0] == "golden" else ask(args[0])
     now, commit = datetime.now().astimezone(), _git("rev-parse", "--short", "HEAD")
-    changed = _git("status", "--porcelain", "--", "eval", "finetune", "apps/api", ":!eval/results")
+    changed = _git("status", "--porcelain", "--", "eval", "finetune", "apps/api", "packages/db", ":!eval/results")
     result = {"at": now.isoformat(timespec="seconds"), "commit": commit, "uncommitted_changes": bool(changed)} | result
     RESULTS.mkdir(exist_ok=True)
     target = RESULTS / f"{now:%Y-%m-%d}-{commit}-{args[0]}.json"
     with target.open("x", encoding="utf-8", newline="\n") as file:  # never over an older result
         file.write(json.dumps(result, indent=2, ensure_ascii=False) + "\n")
+    if args[0] == "golden":
+        print(f"Saved in {target}")
+        return
     for name, score in result["scores"].items():
         print(f"{name}: {score['right']}/{score['fields']} fields right in {score['documents']} documents, "
               f"{score['made_up']} made up, names {score['names_similarity']['average']}")

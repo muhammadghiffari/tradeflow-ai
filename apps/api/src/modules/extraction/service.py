@@ -28,8 +28,17 @@ _JSON = JSONB(none_as_null=True)
 MAX_RAW = 2000  # characters of a strange answer that are kept
 
 
+EMPTY_DECISIONS = {"not_applicable", "operator_exception"}
+
+
 class Field(Base):
     __tablename__ = "fields"
+
+    @property
+    def review_status(self) -> str:
+        if self.value is None and (self.status != "confirmed" or self.reason not in EMPTY_DECISIONS):
+            return "needs_check"
+        return self.status
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=FetchedValue())
     document_id: Mapped[uuid.UUID]
@@ -127,7 +136,8 @@ def _finish(session: Session, batch: intake.Batch, fields: dict[tuple[uuid.UUID,
         session.execute(
             update(Field).where(Field.document_id == document_id, Field.key == key)
             .values(**field, status=status, updated_at=func.now()))
-        after[types[document_id]][key] = {"value": field["value"], "status": status, "reason": field["reason"]}
+        after[types[document_id]][key] = {
+            "value": audit.field_value(key, field["value"]), "status": status, "reason": field["reason"]}
     batch.version += 1
     intake.set_status(batch, "needs_review")
     audit.record(

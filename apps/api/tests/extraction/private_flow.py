@@ -91,7 +91,9 @@ def flow():
     version = 1
     for field in report["fields"]:
         if field["status"] == "needs_check":
-            version = client.post(f"{batch}/fields/{field['id']}/confirm", json={"version": version}).json()["version"]
+            decision = "not_applicable" if field["value"] is None else None
+            body = {"version": version, "decision": decision}
+            version = client.post(f"{batch}/fields/{field['id']}/confirm", json=body).json()["version"]
     report["approved"] = client.post(batch + "/approve", json={"version": version}).status_code
     worker.main(["--once"])
     return report | {"final": client.get(batch).json()["status"], "submission": client.get(batch + "/submission").json()}

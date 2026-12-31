@@ -95,7 +95,7 @@ def create_batch(session: Session, user: CurrentUser, uploads: Sequence[tuple[st
     audit.record(
         session, action="batch.created", actor=user.email, company_id=user.company_id, batch_id=batch.id,
         user_id=user.id, after={"documents": [
-            {"doc_type": d.doc_type, "filename": d.filename, "sha256": d.sha256, "size": d.size,
+            {"doc_type": d.doc_type, "sha256": d.sha256, "size": d.size,
              "warning": d.warning}
             for d in batch.documents
         ]},

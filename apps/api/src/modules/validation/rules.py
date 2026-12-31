@@ -39,6 +39,7 @@ class FieldEvidence:
     source: str | None
     page: int | None
     reason: str | None = None
+    note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -95,7 +96,36 @@ def _same_value(rule: dict, batch: BatchData) -> Iterator[Finding]:
     return _same(rule, batch, _comparable, lambda values: len(set(values)) > 1)
 
 
-KINDS = {"regex": _regex, "sum": _sum, "same_number": _same_number, "same_value": _same_value}
+def _package_unit(rule: dict, batch: BatchData) -> Iterator[Finding]:
+    refs = _places(rule["fields"][0])
+    values = [_value(batch, ref) for ref in refs]
+    if all(values):
+        families = {_PACKAGE_FAMILIES.get(value.split()[-1].upper()) for value in values}
+        if len(families) > 1 and "PACKAGE" in families:
+            yield Finding(rule["id"], Severity(rule["generic_severity"]), refs, rule["generic_description"])
+        elif None in families or len(families) != 1:
+            yield _finding(rule, refs, rule["description"])
+
+
+def _weight_order(rule: dict, batch: BatchData) -> Iterator[Finding]:
+    refs = [FieldRef("packing_list", key) for key in rule["fields"]]
+    net, gross = (_number(batch, ref) for ref in refs)
+    if net is None or gross is None:
+        yield _not_checked(rule, [ref for ref in refs if _number(batch, ref) is None])
+    elif net > gross:
+        yield _finding(rule, refs, rule["description"])
+
+
+def _currency(rule: dict, batch: BatchData) -> Iterator[Finding]:
+    currency, *amounts = [FieldRef("invoice", key) for key in rule["fields"]]
+    wrong = [ref for ref in amounts if (proof := batch.evidence.get(ref)) and proof.note
+             and proof.note != _value(batch, currency) and _value(batch, ref) is not None]
+    if wrong:
+        yield _finding(rule, [currency, *wrong], rule["description"])
+
+
+KINDS = {"package_unit": _package_unit, "weight_order": _weight_order, "currency": _currency,
+         "regex": _regex, "sum": _sum, "same_number": _same_number, "same_value": _same_value}
 
 
 def _same(rule: dict, batch: BatchData, read: Any, differ: Any) -> Iterator[Finding]:

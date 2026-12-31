@@ -109,8 +109,8 @@ def test_an_edit_is_saved_in_the_fixed_form_with_its_owner_and_history(case):
         [row] = session.scalars(select(AuditLog))
         same = {"doc_type": BL, "key": "gross_weight"}
         assert (row.action, row.user_id, row.before, row.after) == (
-            "field.edited", c.user.id, same | {"value": None, "status": "needs_check", "version": 1},
-            same | {"value": "9750.50", "status": "edited", "version": 2})
+            "field.edited", c.user.id, same | {"reason": "ambiguous_number", "value": None, "status": "needs_check", "version": 1},
+            same | {"reason": None, "value": "9750.50", "status": "edited", "version": 2})
 
 
 def test_an_edit_after_approval_cancels_it_and_a_new_approval_is_a_new_review(case):
@@ -167,12 +167,14 @@ def test_confirming_a_flagged_value(case):
 
 def test_only_what_the_declaration_can_miss_may_be_empty(case):
     c = case({(PL, "packing_list_number"): (None, "missing"), (BL, "bl_number"): (None, "missing")})
-    assert c.confirm(doc_type=PL, key="packing_list_number").status_code == 200
+    field = c.field(PL, "packing_list_number")
+    assert c.client.post(f"{c.url}/fields/{field['id']}/confirm",
+                         json={"version": 1, "decision": "not_applicable"}).status_code == 200
     assert c.confirm(2, BL, "bl_number").status_code == 422
     for empty in (None, "", "  ", []):
         assert c.edit(empty, 2, BL, "bl_number").status_code == 422
     assert c.edit(None, 2, PL, "bl_number").status_code == 200
-    assert (c.field(PL, "bl_number")["value"], c.field(PL, "bl_number")["status"]) == (None, "edited")
+    assert (c.field(PL, "bl_number")["value"], c.field(PL, "bl_number")["status"]) == (None, "needs_check")
     assert [f["key"] for f in c.client.get(c.url + "/fields").json() if f["doc_type"] == INVOICE and f["may_be_empty"]] == [
         "document_date", "exporter_name", "importer_name", "fob_value", "freight_value", "insurance_value"]
     assert [key for key in KEYS[BL] if may_be_empty(BL, key)] == ["container_numbers"]
@@ -268,3 +270,51 @@ def test_two_approvals_at_once_make_one_review_and_one_job(case):
 def test_a_status_never_takes_a_step_that_is_not_in_the_list():
     with pytest.raises(ValueError, match="accepted"):
         set_status(Batch(status="accepted"), "needs_review")
+
+
+@pytest.mark.parametrize("decision", ["not_applicable", "operator_exception"])
+def test_optional_read_failure_requires_an_audited_decision(case, decision):
+    c = case({(INVOICE, "freight_value"): (None, "provider_timeout")})
+    field = c.field(INVOICE, "freight_value")
+    url = f"{c.url}/fields/{field['id']}/confirm"
+    assert c.client.post(url, json={"version": 1}).status_code == 422
+    assert c.client.post(url, json={"version": 1, "decision": decision}).status_code == 200
+    assert c.field(INVOICE, "freight_value")["reason"] == decision
+    assert c.approve(2).status_code == 200
+    with session_scope() as session:
+        event = session.scalar(select(AuditLog).where(AuditLog.action == "field.confirmed"))
+        assert event.before["reason"] == "provider_timeout" and event.after["reason"] == decision
+
+
+def test_identity_is_not_copied_to_audit(case):
+    c = case()
+    assert c.edit("1111111111111111", doc_type=INVOICE, key="importer_npwp").status_code == 200
+    with session_scope() as session:
+        event = session.scalar(select(AuditLog))
+        assert event.before["value"] == event.after["value"] == "[redacted]"
+
+
+def test_changing_currency_rechecks_amounts_entered_by_operator(case):
+    c = case()
+    assert c.edit("4500", doc_type=INVOICE, key="freight_value").status_code == 200
+    assert c.edit("EUR", 2, INVOICE, "currency").status_code == 200
+    assert "CV017" in {f["rule_id"] for f in c.client.get(c.url + "/validation").json()["findings"]}
+    assert c.approve(3).status_code == 422
+
+
+def test_legacy_unclassified_null_can_be_resolved(case):
+    c = case({(INVOICE, "freight_value"): (None, None)})
+    assert c.approve().status_code == 422
+    field = c.field(INVOICE, "freight_value")
+    assert field["status"] == "needs_check"
+    assert c.client.post(f"{c.url}/fields/{field['id']}/confirm",
+                         json={"version": 1, "decision": "not_applicable"}).status_code == 200
+
+
+def test_retyping_an_amount_cannot_silently_erase_conflicting_currency(case):
+    c = case()
+    execute("UPDATE fields SET note='EUR' WHERE key='freight_value'")
+    assert c.edit("4500", doc_type=INVOICE, key="freight_value").status_code == 422
+    assert c.approve().status_code == 422
+    assert c.edit("USD 4500", doc_type=INVOICE, key="freight_value").status_code == 200
+    assert c.approve(2).status_code == 200

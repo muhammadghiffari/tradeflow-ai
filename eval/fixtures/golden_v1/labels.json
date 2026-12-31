@@ -1,0 +1,697 @@
+[
+  {
+    "id": "001",
+    "tags": [
+      "clean"
+    ],
+    "documents": [
+      {
+        "file": "eval/fixtures/golden_v1/batch-001-bill_of_lading.pdf",
+        "image": "eval/fixtures/golden_v1/batch-001-bill_of_lading.pdf",
+        "doc_type": "bill_of_lading",
+        "answer": {
+          "bl_number": "BL-001",
+          "bl_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "vessel_name": "OCEAN STAR",
+          "voyage_number": "V102",
+          "port_of_loading": "SINGAPORE (SGSIN)",
+          "port_of_discharge": "JAKARTA (IDJKT)",
+          "container_numbers": [
+            "MSCU6639871"
+          ],
+          "total_packages": "100 CTNS",
+          "gross_weight": "1000 KG"
+        }
+      },
+      {
+        "file": "eval/fixtures/golden_v1/batch-001-packing_list.pdf",
+        "image": "eval/fixtures/golden_v1/batch-001-packing_list.pdf",
+        "doc_type": "packing_list",
+        "answer": {
+          "packing_list_number": "PL-001",
+          "document_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "bl_number": "BL-001",
+          "container_numbers": [
+            "MSCU6639871"
+          ],
+          "total_packages": "100 CTNS",
+          "net_weight": "900 KG",
+          "gross_weight": "1000 KG"
+        }
+      },
+      {
+        "file": "eval/fixtures/golden_v1/batch-001-invoice.pdf",
+        "image": "eval/fixtures/golden_v1/batch-001-invoice.pdf",
+        "doc_type": "invoice",
+        "answer": {
+          "invoice_number": "INV-001",
+          "document_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "importer_npwp": "1234567890123456",
+          "importer_nib": "1234567890123",
+          "incoterms": "CIF",
+          "currency": "USD",
+          "fob_value": "900",
+          "freight_value": "90",
+          "insurance_value": "10",
+          "cif_value": "1000",
+          "hs_codes": [
+            "84713000"
+          ]
+        }
+      }
+    ],
+    "expected_findings": []
+  },
+  {
+    "id": "002",
+    "tags": [
+      "clean"
+    ],
+    "documents": [
+      {
+        "file": "eval/fixtures/golden_v1/batch-002-bill_of_lading.pdf",
+        "image": "eval/fixtures/golden_v1/batch-002-bill_of_lading.pdf",
+        "doc_type": "bill_of_lading",
+        "answer": {
+          "bl_number": "BL-002",
+          "bl_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "vessel_name": "OCEAN STAR",
+          "voyage_number": "V102",
+          "port_of_loading": "SINGAPORE (SGSIN)",
+          "port_of_discharge": "JAKARTA (IDJKT)",
+          "container_numbers": [
+            "MSCU6639871"
+          ],
+          "total_packages": "100 CTNS",
+          "gross_weight": "1000 KG"
+        }
+      },
+      {
+        "file": "eval/fixtures/golden_v1/batch-002-packing_list.pdf",
+        "image": "eval/fixtures/golden_v1/batch-002-packing_list.pdf",
+        "doc_type": "packing_list",
+        "answer": {
+          "packing_list_number": "PL-002",
+          "document_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "bl_number": "BL-002",
+          "container_numbers": [
+            "MSCU6639871"
+          ],
+          "total_packages": "100 CTNS",
+          "net_weight": "900 KG",
+          "gross_weight": "1000 KG"
+        }
+      },
+      {
+        "file": "eval/fixtures/golden_v1/batch-002-invoice.pdf",
+        "image": "eval/fixtures/golden_v1/batch-002-invoice.pdf",
+        "doc_type": "invoice",
+        "answer": {
+          "invoice_number": "INV-002",
+          "document_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "importer_npwp": "1234567890123456",
+          "importer_nib": "1234567890123",
+          "incoterms": "CIF",
+          "currency": "USD",
+          "fob_value": "900",
+          "freight_value": "90",
+          "insurance_value": "10",
+          "cif_value": "1000",
+          "hs_codes": [
+            "84713000"
+          ]
+        }
+      }
+    ],
+    "expected_findings": []
+  },
+  {
+    "id": "003",
+    "tags": [
+      "noisy"
+    ],
+    "documents": [
+      {
+        "file": "eval/fixtures/golden_v1/batch-003-bill_of_lading.pdf",
+        "image": "eval/fixtures/golden_v1/batch-003-bill_of_lading.pdf",
+        "doc_type": "bill_of_lading",
+        "answer": {
+          "bl_number": "BL-003",
+          "bl_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "vessel_name": "OCEAN STAR",
+          "voyage_number": "V102",
+          "port_of_loading": "SINGAPORE (SGSIN)",
+          "port_of_discharge": "JAKARTA (IDJKT)",
+          "container_numbers": [
+            "MSCU6639871"
+          ],
+          "total_packages": "100 CTNS",
+          "gross_weight": "1000 KG"
+        }
+      },
+      {
+        "file": "eval/fixtures/golden_v1/batch-003-packing_list.pdf",
+        "image": "eval/fixtures/golden_v1/batch-003-packing_list.pdf",
+        "doc_type": "packing_list",
+        "answer": {
+          "packing_list_number": "PL-003",
+          "document_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "bl_number": "BL-003",
+          "container_numbers": [
+            "MSCU6639871"
+          ],
+          "total_packages": "100 CTNS",
+          "net_weight": "900 KG",
+          "gross_weight": "1000 KG"
+        }
+      },
+      {
+        "file": "eval/fixtures/golden_v1/batch-003-invoice.pdf",
+        "image": "eval/fixtures/golden_v1/batch-003-invoice.pdf",
+        "doc_type": "invoice",
+        "answer": {
+          "invoice_number": "INV-003",
+          "document_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "importer_npwp": "1234567890123456",
+          "importer_nib": "1234567890123",
+          "incoterms": "CIF",
+          "currency": "USD",
+          "fob_value": "900",
+          "freight_value": "90",
+          "insurance_value": "10",
+          "cif_value": "1000",
+          "hs_codes": [
+            "84713000"
+          ]
+        }
+      }
+    ],
+    "expected_findings": []
+  },
+  {
+    "id": "004",
+    "tags": [
+      "noisy"
+    ],
+    "documents": [
+      {
+        "file": "eval/fixtures/golden_v1/batch-004-bill_of_lading.pdf",
+        "image": "eval/fixtures/golden_v1/batch-004-bill_of_lading.pdf",
+        "doc_type": "bill_of_lading",
+        "answer": {
+          "bl_number": "BL-004",
+          "bl_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "vessel_name": "OCEAN STAR",
+          "voyage_number": "V102",
+          "port_of_loading": "SINGAPORE (SGSIN)",
+          "port_of_discharge": "JAKARTA (IDJKT)",
+          "container_numbers": [
+            "MSCU6639871"
+          ],
+          "total_packages": "100 CTNS",
+          "gross_weight": "1000 KG"
+        }
+      },
+      {
+        "file": "eval/fixtures/golden_v1/batch-004-packing_list.pdf",
+        "image": "eval/fixtures/golden_v1/batch-004-packing_list.pdf",
+        "doc_type": "packing_list",
+        "answer": {
+          "packing_list_number": "PL-004",
+          "document_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "bl_number": "BL-004",
+          "container_numbers": [
+            "MSCU6639871"
+          ],
+          "total_packages": "100 CTNS",
+          "net_weight": "900 KG",
+          "gross_weight": "1000 KG"
+        }
+      },
+      {
+        "file": "eval/fixtures/golden_v1/batch-004-invoice.pdf",
+        "image": "eval/fixtures/golden_v1/batch-004-invoice.pdf",
+        "doc_type": "invoice",
+        "answer": {
+          "invoice_number": "INV-004",
+          "document_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "importer_npwp": "1234567890123456",
+          "importer_nib": "1234567890123",
+          "incoterms": "CIF",
+          "currency": "USD",
+          "fob_value": "900",
+          "freight_value": "90",
+          "insurance_value": "10",
+          "cif_value": "1000",
+          "hs_codes": [
+            "84713000"
+          ]
+        }
+      }
+    ],
+    "expected_findings": []
+  },
+  {
+    "id": "005",
+    "tags": [
+      "stamp"
+    ],
+    "documents": [
+      {
+        "file": "eval/fixtures/golden_v1/batch-005-bill_of_lading.pdf",
+        "image": "eval/fixtures/golden_v1/batch-005-bill_of_lading.pdf",
+        "doc_type": "bill_of_lading",
+        "answer": {
+          "bl_number": "BL-005",
+          "bl_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "vessel_name": "OCEAN STAR",
+          "voyage_number": "V102",
+          "port_of_loading": "SINGAPORE (SGSIN)",
+          "port_of_discharge": "JAKARTA (IDJKT)",
+          "container_numbers": [
+            "MSCU6639871"
+          ],
+          "total_packages": "100 CTNS",
+          "gross_weight": "1000 KG"
+        }
+      },
+      {
+        "file": "eval/fixtures/golden_v1/batch-005-packing_list.pdf",
+        "image": "eval/fixtures/golden_v1/batch-005-packing_list.pdf",
+        "doc_type": "packing_list",
+        "answer": {
+          "packing_list_number": "PL-005",
+          "document_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "bl_number": "BL-005",
+          "container_numbers": [
+            "MSCU6639871"
+          ],
+          "total_packages": "100 CTNS",
+          "net_weight": "900 KG",
+          "gross_weight": "1000 KG"
+        }
+      },
+      {
+        "file": "eval/fixtures/golden_v1/batch-005-invoice.pdf",
+        "image": "eval/fixtures/golden_v1/batch-005-invoice.pdf",
+        "doc_type": "invoice",
+        "answer": {
+          "invoice_number": "INV-005",
+          "document_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "importer_npwp": "1234567890123456",
+          "importer_nib": "1234567890123",
+          "incoterms": "CIF",
+          "currency": "USD",
+          "fob_value": "900",
+          "freight_value": "90",
+          "insurance_value": "10",
+          "cif_value": "1000",
+          "hs_codes": [
+            "84713000"
+          ]
+        }
+      }
+    ],
+    "expected_findings": []
+  },
+  {
+    "id": "006",
+    "tags": [
+      "stamp"
+    ],
+    "documents": [
+      {
+        "file": "eval/fixtures/golden_v1/batch-006-bill_of_lading.pdf",
+        "image": "eval/fixtures/golden_v1/batch-006-bill_of_lading.pdf",
+        "doc_type": "bill_of_lading",
+        "answer": {
+          "bl_number": "BL-006",
+          "bl_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "vessel_name": "OCEAN STAR",
+          "voyage_number": "V102",
+          "port_of_loading": "SINGAPORE (SGSIN)",
+          "port_of_discharge": "JAKARTA (IDJKT)",
+          "container_numbers": [
+            "MSCU6639871"
+          ],
+          "total_packages": "100 CTNS",
+          "gross_weight": "1000 KG"
+        }
+      },
+      {
+        "file": "eval/fixtures/golden_v1/batch-006-packing_list.pdf",
+        "image": "eval/fixtures/golden_v1/batch-006-packing_list.pdf",
+        "doc_type": "packing_list",
+        "answer": {
+          "packing_list_number": "PL-006",
+          "document_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "bl_number": "BL-006",
+          "container_numbers": [
+            "MSCU6639871"
+          ],
+          "total_packages": "100 CTNS",
+          "net_weight": "900 KG",
+          "gross_weight": "1000 KG"
+        }
+      },
+      {
+        "file": "eval/fixtures/golden_v1/batch-006-invoice.pdf",
+        "image": "eval/fixtures/golden_v1/batch-006-invoice.pdf",
+        "doc_type": "invoice",
+        "answer": {
+          "invoice_number": "INV-006",
+          "document_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "importer_npwp": "1234567890123456",
+          "importer_nib": "1234567890123",
+          "incoterms": "CIF",
+          "currency": "USD",
+          "fob_value": "900",
+          "freight_value": "90",
+          "insurance_value": "10",
+          "cif_value": "1000",
+          "hs_codes": [
+            "84713000"
+          ]
+        }
+      }
+    ],
+    "expected_findings": []
+  },
+  {
+    "id": "007",
+    "tags": [
+      "multipage"
+    ],
+    "documents": [
+      {
+        "file": "eval/fixtures/golden_v1/batch-007-bill_of_lading.pdf",
+        "image": "eval/fixtures/golden_v1/batch-007-bill_of_lading.pdf",
+        "doc_type": "bill_of_lading",
+        "answer": {
+          "bl_number": "BL-007",
+          "bl_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "vessel_name": "OCEAN STAR",
+          "voyage_number": "V102",
+          "port_of_loading": "SINGAPORE (SGSIN)",
+          "port_of_discharge": "JAKARTA (IDJKT)",
+          "container_numbers": [
+            "MSCU6639871"
+          ],
+          "total_packages": "100 CTNS",
+          "gross_weight": "1000 KG"
+        }
+      },
+      {
+        "file": "eval/fixtures/golden_v1/batch-007-packing_list.pdf",
+        "image": "eval/fixtures/golden_v1/batch-007-packing_list.pdf",
+        "doc_type": "packing_list",
+        "answer": {
+          "packing_list_number": "PL-007",
+          "document_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "bl_number": "BL-007",
+          "container_numbers": [
+            "MSCU6639871"
+          ],
+          "total_packages": "100 CTNS",
+          "net_weight": "900 KG",
+          "gross_weight": "1000 KG"
+        }
+      },
+      {
+        "file": "eval/fixtures/golden_v1/batch-007-invoice.pdf",
+        "image": "eval/fixtures/golden_v1/batch-007-invoice.pdf",
+        "doc_type": "invoice",
+        "answer": {
+          "invoice_number": "INV-007",
+          "document_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "importer_npwp": "1234567890123456",
+          "importer_nib": "1234567890123",
+          "incoterms": "CIF",
+          "currency": "USD",
+          "fob_value": "900",
+          "freight_value": "90",
+          "insurance_value": "10",
+          "cif_value": "1000",
+          "hs_codes": [
+            "84713000"
+          ]
+        }
+      }
+    ],
+    "expected_findings": []
+  },
+  {
+    "id": "008",
+    "tags": [
+      "multipage"
+    ],
+    "documents": [
+      {
+        "file": "eval/fixtures/golden_v1/batch-008-bill_of_lading.pdf",
+        "image": "eval/fixtures/golden_v1/batch-008-bill_of_lading.pdf",
+        "doc_type": "bill_of_lading",
+        "answer": {
+          "bl_number": "BL-008",
+          "bl_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "vessel_name": "OCEAN STAR",
+          "voyage_number": "V102",
+          "port_of_loading": "SINGAPORE (SGSIN)",
+          "port_of_discharge": "JAKARTA (IDJKT)",
+          "container_numbers": [
+            "MSCU6639871"
+          ],
+          "total_packages": "100 CTNS",
+          "gross_weight": "1000 KG"
+        }
+      },
+      {
+        "file": "eval/fixtures/golden_v1/batch-008-packing_list.pdf",
+        "image": "eval/fixtures/golden_v1/batch-008-packing_list.pdf",
+        "doc_type": "packing_list",
+        "answer": {
+          "packing_list_number": "PL-008",
+          "document_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "bl_number": "BL-008",
+          "container_numbers": [
+            "MSCU6639871"
+          ],
+          "total_packages": "100 CTNS",
+          "net_weight": "900 KG",
+          "gross_weight": "1000 KG"
+        }
+      },
+      {
+        "file": "eval/fixtures/golden_v1/batch-008-invoice.pdf",
+        "image": "eval/fixtures/golden_v1/batch-008-invoice.pdf",
+        "doc_type": "invoice",
+        "answer": {
+          "invoice_number": "INV-008",
+          "document_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "importer_npwp": "1234567890123456",
+          "importer_nib": "1234567890123",
+          "incoterms": "CIF",
+          "currency": "USD",
+          "fob_value": "900",
+          "freight_value": "90",
+          "insurance_value": "10",
+          "cif_value": "1000",
+          "hs_codes": [
+            "84713000"
+          ]
+        }
+      }
+    ],
+    "expected_findings": []
+  },
+  {
+    "id": "009",
+    "tags": [
+      "anomalies"
+    ],
+    "documents": [
+      {
+        "file": "eval/fixtures/golden_v1/batch-009-bill_of_lading.pdf",
+        "image": "eval/fixtures/golden_v1/batch-009-bill_of_lading.pdf",
+        "doc_type": "bill_of_lading",
+        "answer": {
+          "bl_number": "BL-009",
+          "bl_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "vessel_name": "OCEAN STAR",
+          "voyage_number": "V102",
+          "port_of_loading": "SINGAPORE (SGSIN)",
+          "port_of_discharge": "JAKARTA (IDJKT)",
+          "container_numbers": [
+            "MSCU6639871"
+          ],
+          "total_packages": "100 CTNS",
+          "gross_weight": "1000 KG"
+        }
+      },
+      {
+        "file": "eval/fixtures/golden_v1/batch-009-packing_list.pdf",
+        "image": "eval/fixtures/golden_v1/batch-009-packing_list.pdf",
+        "doc_type": "packing_list",
+        "answer": {
+          "packing_list_number": "PL-009",
+          "document_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "bl_number": "BL-009",
+          "container_numbers": [
+            "MSCU6639871"
+          ],
+          "total_packages": "100 PALLETS",
+          "net_weight": "900 KG",
+          "gross_weight": "1000 KG"
+        }
+      },
+      {
+        "file": "eval/fixtures/golden_v1/batch-009-invoice.pdf",
+        "image": "eval/fixtures/golden_v1/batch-009-invoice.pdf",
+        "doc_type": "invoice",
+        "answer": {
+          "invoice_number": "INV-009",
+          "document_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "importer_npwp": "1234567890123456",
+          "importer_nib": "1234567890123",
+          "incoterms": "CIF",
+          "currency": "USD",
+          "fob_value": "900",
+          "freight_value": "90",
+          "insurance_value": "10",
+          "cif_value": "1000",
+          "hs_codes": [
+            "84713000"
+          ]
+        }
+      }
+    ],
+    "expected_findings": [
+      "CV015"
+    ]
+  },
+  {
+    "id": "010",
+    "tags": [
+      "anomalies"
+    ],
+    "documents": [
+      {
+        "file": "eval/fixtures/golden_v1/batch-010-bill_of_lading.pdf",
+        "image": "eval/fixtures/golden_v1/batch-010-bill_of_lading.pdf",
+        "doc_type": "bill_of_lading",
+        "answer": {
+          "bl_number": "BL-010",
+          "bl_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "vessel_name": "OCEAN STAR",
+          "voyage_number": "V102",
+          "port_of_loading": "SINGAPORE (SGSIN)",
+          "port_of_discharge": "JAKARTA (IDJKT)",
+          "container_numbers": [
+            "MSCU6639871"
+          ],
+          "total_packages": "100 CTNS",
+          "gross_weight": "1000 KG"
+        }
+      },
+      {
+        "file": "eval/fixtures/golden_v1/batch-010-packing_list.pdf",
+        "image": "eval/fixtures/golden_v1/batch-010-packing_list.pdf",
+        "doc_type": "packing_list",
+        "answer": {
+          "packing_list_number": "PL-010",
+          "document_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "bl_number": "BL-010",
+          "container_numbers": [
+            "MSCU6639871"
+          ],
+          "total_packages": "100 CTNS",
+          "net_weight": "1100 KG",
+          "gross_weight": "1000 KG"
+        }
+      },
+      {
+        "file": "eval/fixtures/golden_v1/batch-010-invoice.pdf",
+        "image": "eval/fixtures/golden_v1/batch-010-invoice.pdf",
+        "doc_type": "invoice",
+        "answer": {
+          "invoice_number": "INV-010",
+          "document_date": "2026-06-01",
+          "exporter_name": "EASTERN EXPORTS",
+          "importer_name": "PT NUSANTARA",
+          "importer_npwp": "1234567890123456",
+          "importer_nib": "1234567890123",
+          "incoterms": "CIF",
+          "currency": "USD",
+          "fob_value": "900",
+          "freight_value": "90",
+          "insurance_value": "10",
+          "cif_value": "1000",
+          "hs_codes": [
+            "84713000"
+          ]
+        }
+      }
+    ],
+    "expected_findings": [
+      "CV016",
+      "CV017"
+    ]
+  }
+]

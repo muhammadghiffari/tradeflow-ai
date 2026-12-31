@@ -281,10 +281,11 @@ export default function ReviewPage() {
           }),
         "saved",
       ),
-    onConfirm: (field) =>
+    onConfirm: (field, decision) =>
       change(
         field,
-        () => api(`${url}/fields/${field.id}/confirm`, "POST", { version: version.current }),
+        () =>
+          api(`${url}/fields/${field.id}/confirm`, "POST", { version: version.current, decision }),
         "confirmed",
       ),
     onLook: (field) => {

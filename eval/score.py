@@ -53,3 +53,64 @@ def report(labels: list[dict], answers: dict[str, dict | None]) -> dict:
         "names_similarity": {"fields": len(names), "average": round(sum(names) / len(names), 3)},
         "right_by_field": {key: f"{sum(right)}/{len(right)}" for key, right in sorted(by_field.items())},
     }
+
+
+
+CRITICAL = _schema.NUMBERS | {"bl_number", "importer_npwp", "importer_nib", "hs_codes", "currency", "container_numbers"}
+
+
+def golden_match(key, expected, checked):
+    from decimal import Decimal
+
+    from src.modules.extraction.numbers import parse_number
+
+    if expected is None or checked is None:
+        return expected == checked
+    if key in _schema.NUMBERS:
+        number = parse_number(expected)
+        if key == "total_packages" and expected.split()[-1] != checked.split()[-1]:
+            return False
+        return not number.ambiguous and number.value == Decimal(checked.split()[0])
+    if key in _schema.LISTS:
+        return sorted(expected) == sorted(checked)
+    return expected == checked
+
+
+def golden_metrics(*, fields: list[dict], validation: list[dict], compact: list[dict], batches: list[dict],
+                   seconds: list[float], events: list[dict] | None) -> dict:
+    """Undefined rates are null. Audit matching uses the longest ordered subsequence."""
+    from math import ceil
+
+    def rate(numerator: int, denominator: int) -> float | None:
+        return numerator / denominator if denominator else None
+
+    critical = [f for f in fields if f["key"] in CRITICAL]
+    numeric = [f for f in fields if f["key"] in _schema.NUMBERS]
+    unflagged = [f for f in fields if not f["flagged"]]
+    valid = [b for b in batches if b["valid"]]
+    true_positive = sum(len(item["expected"] & item["actual"]) for item in validation)
+    predicted = sum(len(item["actual"]) for item in validation)
+    expected = sum(len(item["expected"]) for item in validation)
+    eligible = [item for item in compact if item["eligible"]]
+    matched = required = 0
+    for scenario in events or []:
+        row = [0] * (len(scenario["actual"]) + 1)
+        for wanted in scenario["required"]:
+            previous = 0
+            for index, actual in enumerate(scenario["actual"], 1):
+                before = row[index]
+                row[index] = previous + 1 if wanted == actual else max(row[index], row[index - 1])
+                previous = before
+        matched += row[-1]
+        required += len(scenario["required"])
+    return {
+        "cfem": rate(sum(f["correct"] for f in critical), len(critical)),
+        "ner": rate(sum(not f["correct"] for f in numeric), len(numeric)),
+        "silent_error_rate": rate(sum(not f["correct"] for f in unflagged), len(unflagged)),
+        "frr": rate(sum(b["blocked"] for b in valid), len(valid)),
+        "validation_precision": rate(true_positive, predicted),
+        "validation_recall": rate(true_positive, expected),
+        "false_compact_rate": rate(sum(bool(item["has_error"]) for item in eligible), len(eligible)),
+        "atc": rate(matched, required) if events is not None else None,
+        "latency_p95_seconds": sorted(seconds)[ceil(len(seconds) * .95) - 1] if seconds else None,
+    }

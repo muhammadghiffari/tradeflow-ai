@@ -137,6 +137,11 @@ test("an unknown document leaves every field to a person", async ({ page }) => {
   ).toBeVisible();
   await expect(page.getByRole("button", { name: /^Approve and send/ })).toBeDisabled();
   await page
+    .getByRole("button", { name: /^Record exception/ })
+    .first()
+    .click();
+  await expect(page.getByText(/Operator exception\./).first()).toBeVisible();
+  await page
     .getByRole("button", { name: /^The document has none/ })
     .first()
     .click();

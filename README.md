@@ -26,7 +26,7 @@ flowchart LR
     S -->|accepted| E[Done]
 ```
 
-Every step is added to a history that shows who, when, before and after. One FastAPI program runs as `api` and `worker`, PostgreSQL holds the data, the jobs, the LangGraph state and the history, and Next.js is the interface.
+TradeFlow records workflow events in a PostgreSQL-backed append-only audit log with SHA-256 hash chaining. It records the actor, time and state changes. New events mask importer and exporter identities and monetary values. One FastAPI program runs as `api` and `worker`, PostgreSQL holds the data, the jobs, the LangGraph state and the history, and Next.js is the interface.
 
 ### Who decides what
 
@@ -57,29 +57,17 @@ With `EXTRACTION_PROVIDER=ollama` the documents are read by a model on this comp
 - **Proof:** [`test_private_mode.py`](apps/api/tests/extraction/test_private_mode.py) sends documents from upload to the final status with this guard on and records every address. Only this computer was contacted. The same file gives the worker a part that tries to leak, and shows that it is stopped.
 - **What the proof does not cover:** the test uses a small stand-in for Ollama, because Ollama is not installed on the development computer. No real local model has read a document in this project yet. The guard cannot see what the Ollama program itself does. The steps for a real run are in [`docs/HUMAN.md`](docs/HUMAN.md).
 
-## Results
+## Evaluation
 
-`olm-ocr-cipl-v2` is a QLoRA fine-tune of `allenai/olmOCR-2-7B-1025`, trained on 400 fictional documents. Scores are fields that match exactly.
+The [model card](docs/model-card-olm-ocr-cipl-v2.md) describes the optional typed-page adapter. The [historical replay](eval/results/2026-12-25-2945713-saved.json) used development documents that informed checkpoint selection. It cannot establish current production accuracy.
 
-| Test set (all fictional) | Documents | Base model | Fine-tuned v2 |
-|---|---|---|---|
-| Typed, made by a program | 60 | 567/660 (85.9%) | **642/660 (97.3%)** |
-| Values made up for an empty field, same set | 60 | 21 | **1** |
-| Typed, from another program | 6 | 60/66 | 61/66 |
-| Handwritten forms | 5 | 44/55 | 43/55 |
-| Gemini, or a local model with Ollama | 0 | not run | not run |
-
-**v2 does not help with handwriting.** It is meant for typed pages only.
-
-The checks in plain code sent all 18 mistakes of v2 on the 60 documents to a person. They also sent 22 correct values for nothing. These pages had a clean text layer, so this says nothing about scans.
-
-Proof: the typed rows and the checks are in [`eval/results`](eval/results/2026-12-25-2945713-saved.json) and can be calculated again with `uv run --project apps/api python -m eval.run saved`. The handwritten row comes from the [training report](finetune/HASIL-V2.md); its raw answers are not in this repository. More in the [model card](docs/model-card-olm-ocr-cipl-v2.md).
+Run `uv run --project apps/api python -m eval.run golden` with a real configured provider for synthetic regression testing. The corpus README describes the optional audit event input. [Audit notes](docs/audit-v6.md) describe the review policy and limitations.
 
 ## Limits
 
-- **CEISA is a simulator.** The names of the fields in the declaration come from that simulator, not from an official document.
-- No real shipping document was tested. The final test needs 20 documents labelled by hand; 5 exist.
-- The set of 60 comes from the same program as the training data, with other layouts and names, and 24 of those documents also helped to choose the checkpoint. The score can be a little too good.
+- CEISA is a simulator. The payload reflects the local simulator contract.
+- The simulator receives a list of tariff codes. Repeated codes can collapse. TradeFlow does not yet reconcile invoice rows, quantities or subtotals across pages.
+- The independent final benchmark is incomplete. The public demo replays recorded answers.
 - HS codes and port codes are checked for their form only, not against the official lists.
 - CI starts `docker-compose.yml` and sends one set of documents through it. `compose.prod.yaml` was never started.
 - The public demo is one container that Vercel stops when nobody uses it, so it is not a place for real work.

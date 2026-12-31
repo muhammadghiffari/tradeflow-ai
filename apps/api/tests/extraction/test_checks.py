@@ -461,3 +461,19 @@ def test_smoke_answers_on_the_real_pdfs():
 
 def test_values_are_plain_json():
     json.dumps([field.value for field in check_document("invoice", {"cif_value": "USD 1.00"}, PHOTO).values()])
+
+
+@pytest.mark.parametrize("key,text", [("insurance_value", ".50"), ("gross_weight", ".75 KG"), ("cif_value", "USD .50")])
+def test_no_leading_decimal_is_lost(key, text):
+    from src.modules.extraction.checks import EditRefused, edited_value
+
+    with pytest.raises(EditRefused):
+        edited_value(key, text)
+    doc = "packing_list" if key == "gross_weight" else "invoice"
+    result = check_document(doc, {key: text}, PHOTO)[key]
+    assert result.value is None and result.reason
+
+
+def test_bare_amount_retains_printed_currency(tmp_path):
+    field = on_form([("Currency", "EUR"), ("Freight", "USD 500.00")], "invoice", "freight_value", "500.00", tmp_path)
+    assert field.note == "USD"
