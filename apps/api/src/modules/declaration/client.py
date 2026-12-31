@@ -34,6 +34,8 @@ def send(payload: dict[str, Any]) -> Answer:
     status, body, problem = _ask("POST", "/openapi/document", payload)
     if problem:
         return problem
+    if status == 409:
+        return Answer("unclear", "AJU conflict. Verify the existing declaration before retrying.")
     about_ours = body.get("ajuNumber") == payload["ajuNumber"]
     if 200 <= status < 300 and about_ours and _another(body.get("nomorBl"), payload.get("nomorBl")):
         return Answer("unclear", f"Customs shows another B/L number for this application number: {body['nomorBl']}.")
