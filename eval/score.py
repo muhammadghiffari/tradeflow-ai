@@ -114,3 +114,10 @@ def golden_metrics(*, fields: list[dict], validation: list[dict], compact: list[
         "atc": rate(matched, required) if events is not None else None,
         "latency_p95_seconds": sorted(seconds)[ceil(len(seconds) * .95) - 1] if seconds else None,
     }
+
+
+def line_item_f1(expected: list[dict], actual: list[dict]) -> float | None:
+    def counts(rows):
+        return Counter(tuple(sorted(row.items())) for row in rows)
+    matches = (counts(expected) & counts(actual)).total()
+    return 2 * matches / (len(expected) + len(actual)) if expected or actual else None

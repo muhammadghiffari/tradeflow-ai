@@ -12,16 +12,31 @@ checked against an official document. What the declaration holds decides the ans
 from __future__ import annotations
 
 import asyncio
+import json
+import math
+import os
 import random
+import re
 import string
+import tempfile
 import uuid
 from collections import defaultdict
-from datetime import datetime, timezone
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    load_state()
+    yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="CEISA 4.0 PIA Simulator",
     description="Development simulator for CEISA H2H integration testing",
     version="1.0.0",
@@ -32,6 +47,81 @@ app = FastAPI(
 # ─────────────────────────────────────────────────────────────
 _submissions: dict[str, dict] = {}
 _timeout_counts: dict[str, int] = defaultdict(int)
+STATE_PATH = Path(os.environ["SIMULATOR_STATE_PATH"]) if os.environ.get("SIMULATOR_STATE_PATH") else None
+
+
+def load_state() -> None:
+    if STATE_PATH is not None and STATE_PATH.exists():
+        state = json.loads(STATE_PATH.read_text(encoding="utf-8"))
+        _submissions.clear()
+        _submissions.update(state["submissions"])
+        _timeout_counts.clear()
+        _timeout_counts.update(state["timeout_counts"])
+
+
+def save_state(submissions: dict, timeout_counts: dict) -> None:
+    if STATE_PATH is None:
+        return
+    path = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=STATE_PATH.parent, delete=False) as file:
+            path = Path(file.name)
+            json.dump({"submissions": submissions, "timeout_counts": timeout_counts}, file)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(path, STATE_PATH)
+    finally:
+        if path is not None:
+            path.unlink(missing_ok=True)
+
+
+def valid_payload(body: object) -> bool:
+    if not isinstance(body, dict):
+        return False
+    strings = ("kodeDokumen", "ajuNumber", "nomorBl", "tglBl", "nomorInvoice", "namaKapal", "voyageNumber",
+               "pelabuhanMuat", "pelabuhanBongkar", "incoterm", "valuta")
+    if any(not isinstance(body.get(key), str) or not body[key].strip() for key in strings):
+        return False
+    if body["kodeDokumen"] != "20" or not re.fullmatch(r"[0-9]{18}", body["ajuNumber"]):
+        return False
+    try:
+        datetime.strptime(body["tglBl"], "%Y-%m-%d")
+    except ValueError:
+        return False
+    if not re.fullmatch(r"[A-Z]{3}", body["valuta"]):
+        return False
+    for key in ("jumlahKemasan", "beratKotor", "beratBersih", "nilaiFob", "nilaiFreight", "nilaiAsuransi", "nilaiCif"):
+        if key not in body and key in ("beratBersih", "nilaiFob", "nilaiFreight", "nilaiAsuransi"):
+            continue
+        value = body.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or (isinstance(value, float) and not math.isfinite(value)) or value < 0:
+            return False
+    entities, goods = body.get("entitas"), body.get("barang")
+    if not isinstance(entities, list) or not isinstance(goods, list) or not goods:
+        return False
+    if any(not isinstance(item, dict) for item in entities + goods):
+        return False
+    if any(not isinstance(item.get("tipeEntitas"), str) for item in entities):
+        return False
+    if {item.get("tipeEntitas") for item in entities} != {"IMPORTIR", "EKSPORTIR"} or len(entities) != 2:
+        return False
+    for item in entities:
+        if not isinstance(item.get("namaEntitas"), str) or not item["namaEntitas"].strip():
+            return False
+        if item["tipeEntitas"] == "IMPORTIR" and any(
+            not isinstance(item.get(key), str) or not re.fullmatch(pattern, item[key])
+            for key, pattern in (("nomorIdentitas", r"[0-9]{16}"), ("nibEntitas", r"[0-9]{13}"))
+        ):
+            return False
+    if "nomorContainer" in body and (not isinstance(body["nomorContainer"], list) or any(
+        not isinstance(value, str) or not re.fullmatch(r"[A-Z]{4}[0-9]{7}", value)
+        for value in body["nomorContainer"]
+    )):
+        return False
+    return all(type(item.get("seriBarang")) is int and item["seriBarang"] > 0
+               and isinstance(item.get("posTarif"), str) and re.fullmatch(r"[0-9]{8}", item["posTarif"])
+               and isinstance(item.get("uraian", ""), str) for item in goods)
+
 
 
 # ─────────────────────────────────────────────────────────────
@@ -43,10 +133,10 @@ def generate_aju_number(kpbc_code: str = "050100") -> str:
     Format: KPBC_CODE + YEAR(2) + MONTH(2) + SEQUENCE(6)
     Example: 050100260600123456
     """
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     year = now.strftime("%y")
     month = now.strftime("%m")
-    seq = "".join(random.choices(string.digits, k=6))
+    seq = "".join(random.choices(string.digits, k=6))  # noqa: S311
     return f"{kpbc_code}{year}{month}{seq}"
 
 
@@ -55,7 +145,6 @@ def generate_aju_number(kpbc_code: str = "050100") -> str:
 # ─────────────────────────────────────────────────────────────
 def detect_scenario(payload: dict) -> str:
     """Detect which scenario to simulate based on payload content."""
-    aju = payload.get("ajuNumber", "")
     bl_number = payload.get("nomorBl", "")
     barang = payload.get("barang", [])
     uraian = " ".join(b.get("uraian", "") for b in barang).upper()
@@ -86,11 +175,15 @@ async def submit_pib(request: Request) -> JSONResponse:
     try:
         body = await request.json()
     except Exception:
-        raise HTTPException(status_code=400, detail="Invalid JSON body")
+        raise HTTPException(status_code=400, detail="Invalid JSON body") from None
 
+    if not valid_payload(body):
+        raise HTTPException(status_code=422, detail="Malformed declaration")
     # A client that got no answer sends the same number again: one declaration, not two.
-    aju_number = body.get("ajuNumber") or generate_aju_number()
+    aju_number = body["ajuNumber"]
     if known := _submissions.get(aju_number):
+        if known["body"] != body:
+            raise HTTPException(status_code=409, detail="AJU already used for a different declaration")
         return JSONResponse(content={
             "status": known["status"],
             "ajuNumber": aju_number,
@@ -100,13 +193,16 @@ async def submit_pib(request: Request) -> JSONResponse:
         })
 
     scenario = detect_scenario(body)
-    bl_number = body.get("nomorBl", "SIM-BL-DEFAULT")
+    bl_number = body["nomorBl"]
     submission_id = str(uuid.uuid4())
 
     # Scenario: GATEWAY_TIMEOUT
     if scenario == "GATEWAY_TIMEOUT":
         bl = body.get("nomorBl", "")
-        _timeout_counts[bl] += 1
+        counts = dict(_timeout_counts)
+        counts[bl] = counts.get(bl, 0) + 1
+        save_state(_submissions, counts)
+        _timeout_counts[bl] = counts[bl]
         if _timeout_counts[bl] <= 2:
             # Simulate slow response
             await asyncio.sleep(0.5)
@@ -133,16 +229,24 @@ async def submit_pib(request: Request) -> JSONResponse:
         )
 
     # Store submission
-    _submissions[aju_number] = {
+    if known := _submissions.get(aju_number):
+        if known["body"] != body:
+            raise HTTPException(status_code=409, detail="AJU already used for a different declaration")
+        return JSONResponse({"status": known["status"], "ajuNumber": aju_number,
+                             "submissionId": known["submissionId"], "nomorBl": known["nomorBl"],
+                             "message": "Dokumen PIB sudah diterima sebelumnya"})
+    submission = {
         "submissionId": submission_id,
         "ajuNumber": aju_number,
         "scenario": scenario,
         "status": "QUEUED",
         "nomorBl": bl_number,
-        "submittedAt": datetime.now(timezone.utc).isoformat(),
+        "submittedAt": datetime.now(UTC).isoformat(),
         "body": body,
         "pollCount": 0,
     }
+    save_state(_submissions | {aju_number: submission}, _timeout_counts)
+    _submissions[aju_number] = submission
 
     return JSONResponse(
         status_code=200,
@@ -165,7 +269,9 @@ async def get_status(aju_number: str) -> JSONResponse:
     if not submission:
         raise HTTPException(status_code=404, detail=f"AJU {aju_number} not found")
 
-    submission["pollCount"] += 1
+    submission = submission | {"pollCount": submission["pollCount"] + 1}
+    save_state(_submissions | {aju_number: submission}, _timeout_counts)
+    _submissions[aju_number] = submission
     poll_count = submission["pollCount"]
     scenario = submission["scenario"]
 
@@ -178,7 +284,7 @@ async def get_status(aju_number: str) -> JSONResponse:
                 "ceiSaReference": f"PIB-{aju_number}-ACCEPTED",
                 "message": "PIB diterima dan telah mendapat nomor pendaftaran",
                 "beaNumber": f"BEA-{aju_number}",
-                "acceptedAt": datetime.now(timezone.utc).isoformat(),
+                "acceptedAt": datetime.now(UTC).isoformat(),
             })
 
     elif scenario == "REJECTED_AUTO":
@@ -197,7 +303,7 @@ async def get_status(aju_number: str) -> JSONResponse:
                 "status": "ACCEPTED",
                 "ceiSaReference": f"PIB-{aju_number}-AUTO-FIXED",
                 "message": "PIB berhasil diperbaiki dan diterima secara otomatis",
-                "acceptedAt": datetime.now(timezone.utc).isoformat(),
+                "acceptedAt": datetime.now(UTC).isoformat(),
             })
 
     elif scenario == "REJECTED_MANUAL":
@@ -212,14 +318,13 @@ async def get_status(aju_number: str) -> JSONResponse:
                 "requiredDocuments": ["SNI certificate", "BPOM approval"],
             })
 
-    elif scenario == "PENDING_LONG":
-        if poll_count >= 4:
-            return JSONResponse({
+    elif scenario == "PENDING_LONG" and poll_count >= 4:
+        return JSONResponse({
                 "ajuNumber": aju_number,
                 "status": "ACCEPTED",
                 "ceiSaReference": f"PIB-{aju_number}-LONG",
                 "message": "PIB berhasil setelah proses pemeriksaan panjang",
-                "acceptedAt": datetime.now(timezone.utc).isoformat(),
+                "acceptedAt": datetime.now(UTC).isoformat(),
             })
 
     # Still processing
@@ -238,13 +343,14 @@ async def health() -> JSONResponse:
         "status": "ok",
         "service": "ceisa-simulator",
         "active_submissions": len(_submissions),
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
     })
 
 
 @app.post("/admin/reset")
 async def reset_state() -> JSONResponse:
     """Reset all simulation state (dev/test use only)."""
+    save_state({}, {})
     _submissions.clear()
     _timeout_counts.clear()
     return JSONResponse({"status": "reset", "message": "All simulation state cleared"})
@@ -270,4 +376,4 @@ async def list_submissions() -> JSONResponse:
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8006)
+    uvicorn.run(app, host="0.0.0.0", port=8006)  # noqa: S104

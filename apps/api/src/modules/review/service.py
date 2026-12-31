@@ -79,7 +79,14 @@ def data_sha256(data: dict) -> str:
 def edit(batch_id: uuid.UUID, field_id: uuid.UUID, version: int, value: Any, user: CurrentUser) -> intake.Batch:
     """Save a typed value in the fixed form of the extraction checks. None or an empty text clears the field."""
     with _change("field.edited", batch_id, field_id, version, user) as (session, batch, document, field):
-        if not (value.strip() if isinstance(value, str) else value):
+        if field.key == "line_items":
+            try:
+                if not isinstance(value, str) or len(value) > 200_000:
+                    raise ValueError
+                field.value = extraction.clean_items(document.doc_type, json.loads(value))
+            except (json.JSONDecodeError, RecursionError, ValueError) as error:
+                raise Refused("Check the item columns, numeric formats and tariff codes.") from error
+        elif not (value.strip() if isinstance(value, str) else value):
             _check_may_be_empty(document, field)
             field.value = field.note = None
         else:

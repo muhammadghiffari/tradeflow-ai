@@ -66,9 +66,9 @@ Run `uv run --project apps/api python -m eval.run golden` with a real configured
 ## Limits
 
 - CEISA is a simulator. The payload reflects the local simulator contract.
-- The simulator receives a list of tariff codes. Repeated codes can collapse. TradeFlow does not yet reconcile invoice rows, quantities or subtotals across pages.
+- Default header extraction sends a list of tariff codes and can collapse repeated codes. Enable `EXTRACT_LINE_ITEMS=true` for item review and reconciliation on FOB itemized invoices with packing-list SKUs. See [operating limits](docs/audit-v6.md).
 - The independent final benchmark is incomplete. The public demo replays recorded answers.
-- HS codes and port codes are checked for their form only, not against the official lists.
+- HS and port checks cover format. Set `BTKI_PATH` to enable an additional dated HS reference check. No official tariff catalogue ships with this repository.
 - CI starts `docker-compose.yml` and sends one set of documents through it. `compose.prod.yaml` was never started.
 - The public demo is one container that Vercel stops when nobody uses it, so it is not a place for real work.
 - The history shows that a row was changed or removed, but not that the newest rows were cut off, unless the last code was noted elsewhere.

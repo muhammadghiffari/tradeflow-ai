@@ -19,17 +19,17 @@ from .modules.declaration.service import ask_result
 from .modules.declaration.service import give_up as submission_failed
 from .modules.extraction.graph import run_submission, run_to_review
 from .modules.extraction.service import give_up as extraction_failed
-from .modules.jobs import Job, LeaseLost, bury_abandoned, claim, fail, finish
+from .modules.jobs import Job, LeaseLost, bury_abandoned, claim, fail, finish, renew
 
 log = logging.getLogger(__name__)
 
 POLL_SECONDS = 1.0
+LEASE_SECONDS = 300
+RENEW_SECONDS = 60
 
 # kind -> handler(session, job). The handler's changes and "done" are saved in one transaction; an exception undoes
 # them and the job is tried again later. So a handler may run more than once, and what must survive a failed attempt
 # goes in its own session_scope().
-# shortcut: a lease is 300 s and is not renewed. With one worker that is fine; before a second one is started, renew it
-# while a model reads, or a slow set of documents is read twice and can end as failed.
 HANDLERS: dict[str, Callable[[Session, Job], None]] = {
     "extract": run_to_review, "submit": run_submission, "ask_result": ask_result}
 # kind -> hook(session, job), called when a job is given up: put the batch in a state that a person can see.
@@ -82,6 +82,17 @@ def _new_worker_id() -> str:
     return f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
 
 
+def _renew_loop(stop: threading.Event, lost: threading.Event, job_id: uuid.UUID, worker_id: str, attempt: int) -> None:
+    while not stop.wait(RENEW_SECONDS):
+        try:
+            with session_scope() as session:
+                renew(session, job_id, worker_id, attempt, LEASE_SECONDS)
+        except Exception as error:
+            log.error("lease renewal failed for job %s: %s", job_id, type(error).__name__)
+            lost.set()
+            return
+
+
 def _work(worker_id: str) -> bool:
     """Run one job; False when none is due."""
     with session_scope() as session:
@@ -93,14 +104,28 @@ def _work(worker_id: str) -> bool:
             return False
 
         job_id, kind = job.id, job.kind
+        stop, lost = threading.Event(), threading.Event()
+        heartbeat = threading.Thread(target=_renew_loop, args=(stop, lost, job_id, worker_id, job.attempts), daemon=True)
+        heartbeat.start()
         try:
             if kind not in HANDLERS:
                 raise LookupError(f"no handler for job kind {kind!r}")
-            HANDLERS[kind](session, job)
+            try:
+                HANDLERS[kind](session, job)
+            finally:
+                stop.set()
+                heartbeat.join()
+            if lost.is_set():
+                raise LeaseLost(f"job {job_id} renewal failed")
             finish(session, job_id)
             session.commit()
         except Exception as error:
+            stop.set()
+            heartbeat.join()
             session.rollback()
+            if lost.is_set():
+                log.warning("job %s (%s) lease renewal failed; transaction rolled back", job_id, kind)
+                return True
             log.error("job %s (%s) failed: %s", job_id, kind, type(error).__name__)
             try:
                 job = fail(session, job_id, type(error).__name__)

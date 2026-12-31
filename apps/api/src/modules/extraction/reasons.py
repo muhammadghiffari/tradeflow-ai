@@ -4,6 +4,8 @@ REASONS = {
     "not_applicable": "The operator verified that this field does not apply.",
     "operator_exception": "Operator exception. This value could not be verified and was left empty.",
     # checks.py
+    "items": "Verify each item, its unit and its source page before confirming.",
+    "invalid_items": "Item rows are incomplete or invalid. Enter them from the document.",
     "missing": "No value was found. Type it as it is printed in the document.",
     "wrong_type": "This is not one value of a normal length. Type it as it is printed in the document.",
     "container_shape": "A container number has 4 letters and 7 digits, for example MRKU1234567. Leave out the seal number.",

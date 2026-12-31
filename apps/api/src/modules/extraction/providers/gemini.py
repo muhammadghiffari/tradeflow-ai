@@ -13,6 +13,7 @@ URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateC
 
 class Gemini(ModelProvider):
     async def ask(self, client: httpx.AsyncClient, page: Page) -> str:
+        self.model = settings.GEMINI_MODEL
         system, text = messages(self.doc_type, page)
         part = {"text": text}
         if page.kind == "image":
@@ -23,8 +24,8 @@ class Gemini(ModelProvider):
             json={
                 "system_instruction": {"parts": [{"text": system}]},
                 "contents": [{"role": "user", "parts": [part]}],
-                "generationConfig": {"temperature": 0, "responseMimeType": "application/json"},
+                "generationConfig": {"temperature": 0, "maxOutputTokens": self.max_tokens, "responseMimeType": "application/json"},
             })
         response.raise_for_status()
-        parts = response.json()["candidates"][0]["content"]["parts"]
+        parts = self.answer(response)["candidates"][0]["content"]["parts"]
         return "".join(part.get("text", "") for part in parts if not part.get("thought"))

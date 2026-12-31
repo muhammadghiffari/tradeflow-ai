@@ -47,6 +47,7 @@ class FieldValue:
     page: int | None = None
     reason: str | None = None
     note: str | None = None
+    origins: list[int] | None = None
     source: Literal["text_layer", "image"] = "text_layer"
 
     def __post_init__(self) -> None:
@@ -61,6 +62,7 @@ class FieldValue:
 @dataclass(frozen=True)
 class Extraction:
     fields: dict[str, FieldValue]
+    metrics: tuple[dict, ...] = ()
 
     @classmethod
     def failed(cls, doc_type: str, reason: str) -> "Extraction":
@@ -114,6 +116,8 @@ _OPTIONAL = {"container_numbers", "fob_value", "freight_value", "insurance_value
 
 def may_be_empty(doc_type: str, key: str) -> bool:
     """May a person confirm that the document has no such value? Not when the declaration takes it from there."""
+    if key == "line_items":
+        return False
     needed = key in CEISAFields.model_fields and _FROM.get(key, "bill_of_lading") == doc_type
     return key in _OPTIONAL or not needed
 

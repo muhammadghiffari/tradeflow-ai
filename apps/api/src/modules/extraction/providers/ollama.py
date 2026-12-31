@@ -6,7 +6,7 @@ import httpx
 
 from ....config import settings
 from ..pages import Page
-from .base import MAX_TOKENS, ModelProvider, Unreadable, json_schema, messages
+from .base import ModelProvider, Unreadable, json_schema, messages
 
 
 class Ollama(ModelProvider):
@@ -23,6 +23,7 @@ class Ollama(ModelProvider):
     async def ask(self, client: httpx.AsyncClient, page: Page) -> str:
         if page.kind == "image" and not settings.OLLAMA_VISION:
             raise Unreadable("no_text_layer")
+        self.model = settings.OLLAMA_MODEL
         system, text = messages(self.doc_type, page)
         user = {"role": "user", "content": text}
         if page.kind == "image":
@@ -34,10 +35,10 @@ class Ollama(ModelProvider):
             "stream": False,
             "keep_alive": "2m",  # long enough for the next page, short because the laptop has 8 GB
             # num_ctx: the default of 4096 would cut a long page without saying so
-            "options": {"temperature": 0, "num_ctx": 8192, "num_predict": MAX_TOKENS},
+            "options": {"temperature": 0, "num_ctx": 8192 + self.max_tokens - 2048, "num_predict": self.max_tokens},
         })
         response.raise_for_status()  # also refuses a redirect, which httpx does not follow
-        return response.json()["message"]["content"]
+        return self.answer(response)["message"]["content"]
 
     def _url(self, path: str) -> str:
         return settings.OLLAMA_BASE_URL.rstrip("/") + path

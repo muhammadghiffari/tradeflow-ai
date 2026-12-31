@@ -15,6 +15,8 @@ x-backend: &backend
     OLLAMA_BASE_URL: http://host.docker.internal:11434
     OLLAMA_MODEL: ${OLLAMA_MODEL:-granite4:3b}
     OLLAMA_VISION: ${OLLAMA_VISION:-false}
+    EXTRACT_LINE_ITEMS: ${EXTRACT_LINE_ITEMS:-false}
+    BTKI_PATH: ${BTKI_PATH:-}
     EXTRACTION_TIMEOUT: ${EXTRACTION_TIMEOUT:-300}
     GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
@@ -75,6 +77,10 @@ services:
 
   simulator:
     build: ./apps/simulator
+    environment:
+      SIMULATOR_STATE_PATH: /home/app/state/history.json
+    volumes:
+      - simulator-data:/home/app/state
     restart: unless-stopped
     ports:
       - "127.0.0.1:8006:8006"
@@ -93,3 +99,4 @@ services:
 volumes:
   uploads:
   db-data:
+  simulator-data:

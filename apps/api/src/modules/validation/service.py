@@ -11,7 +11,17 @@ from sqlalchemy.orm import Session
 from ...config import REPO, settings
 from ..extraction import service as extraction
 from ..intake import service as intake
-from .rules import KINDS, BatchData, DocumentEvidence, FieldEvidence, FieldRef, Finding, Severity
+from .rules import (
+    KINDS,
+    BatchData,
+    DocumentEvidence,
+    FieldEvidence,
+    FieldRef,
+    Finding,
+    Severity,
+    item_findings,
+    tariff_findings,
+)
 from .rules import compact_review as compact_shadow
 
 
@@ -29,6 +39,7 @@ def batch_data(rows: Iterable[tuple[intake.Document, extraction.Field]]) -> Batc
     pairs = list(rows)
     fields = {FieldRef(document.doc_type, field.key): field for document, field in pairs}
     expected = [FieldRef(doc_type, key) for doc_type, keys in extraction.KEYS.items() for key in keys]
+    expected.extend(ref for ref in fields if ref.key == "line_items")
     documents: dict[str, DocumentEvidence] = {}
     for document, _ in pairs:
         kinds = getattr(document, "page_kinds", None)
@@ -57,8 +68,13 @@ def load_rules() -> dict:
 
 def validate(batch: BatchData) -> list[Finding]:
     """What the active rules found, in the order of the file."""
-    rules = load_rules()["rules"]
-    return [finding for rule in rules if rule["active"] for finding in KINDS[rule["type"]](rule, batch)]
+    config = load_rules()
+    findings = [finding for rule in config["rules"] if rule["active"] for finding in KINDS[rule["type"]](rule, batch)]
+    if any(ref.key == "line_items" for ref in batch.values):
+        findings.extend(item_findings(config["line_items"], batch))
+    if settings.BTKI_PATH:
+        findings.extend(tariff_findings(config["tariff"], batch, REPO / settings.BTKI_PATH))
+    return findings
 
 
 def readiness(findings: list[Finding], batch: BatchData) -> Readiness:
